@@ -1,0 +1,12 @@
+{
+  "home": "",
+  "web.projects.roles": "web/projekte.html#rollen",
+  "web.files.conflict": "web/dateien.html#konflikt",
+  "web.scripts.inputs": "web/skripte.html#eingaben",
+  "core.trace.read": "core/trace.html#blockende",
+  "core.blocks.names": "core/bloecke.html#namen",
+  "web.templates.calculation": "web/vorlagen.html#berechnung",
+  "web.templates.preview": "web/vorlagen.html#vorschau",
+  "web.templates.repeat": "web/vorlagen.html#wiederholung",
+  "web.jobs.csv": "web/druck.html#csv"
+}

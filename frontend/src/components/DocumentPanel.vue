@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HelpLink from '@/components/HelpLink.vue'
 import { t } from '@/i18n'
 import { computed, ref, watch } from 'vue'
 import { documentFromEditor, emptyDocument } from '@/adapter/documentModel'
@@ -287,7 +288,7 @@ async function previewDocument(): Promise<void> {
       >
         <div v-if="draft" class="document-links">
           <div v-if="setupOpen === 'scripts'" class="trace-insert">
-            <p>{{ t('traceInsertHint') }}</p>
+            <p>{{ t('traceInsertHint') }} <HelpLink topic="web.templates.calculation" /></p>
             <button
               :disabled="projectStore.isReadOnly"
               @click="insertTraceBlock('peelCalculation')"

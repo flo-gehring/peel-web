@@ -1,0 +1,70 @@
+:root {
+  --vp-nav-height: 48px;
+  --vp-font-family-base: 'Segoe UI', Inter, system-ui, sans-serif;
+  --vp-c-brand-1: #805300;
+  --vp-c-brand-2: #986708;
+  --vp-c-brand-3: #805300;
+  --vp-c-brand-soft: #ffce3924;
+  --vp-button-brand-text: white;
+  --vp-button-brand-hover-text: white;
+}
+.dark {
+  --vp-c-bg: #1b1e20;
+  --vp-c-bg-alt: #15181c;
+  --vp-c-bg-soft: #24282b;
+  --vp-nav-bg-color: #24282b;
+  --vp-c-divider: #3b4145;
+  --vp-c-brand-1: #ffd35a;
+  --vp-c-brand-2: #ffe198;
+  --vp-c-brand-3: #ffd35a;
+  --vp-button-brand-text: #181b20;
+  --vp-button-brand-hover-text: #181b20;
+}
+.VPNav .VPNavBar {
+  background-color: var(--vp-nav-bg-color);
+  border-bottom: 1px solid var(--vp-c-divider);
+}
+.VPNavBarTitle .peel-nav-logo {
+  width: 38px;
+  height: 32px;
+  margin-right: 8px;
+  object-fit: contain;
+}
+.peel-projects-link {
+  margin-right: auto;
+  margin-left: 16px;
+  padding-left: 16px;
+  border-left: 1px solid var(--vp-c-divider);
+  color: var(--vp-c-text-2);
+  font-size: 14px;
+  white-space: nowrap;
+}
+.peel-projects-link:hover,
+.peel-projects-link:focus-visible {
+  color: var(--vp-c-text-1);
+}
+@media (max-width: 640px) {
+  .VPNav .VPNavBar .wrapper {
+    padding: 0 12px;
+  }
+  .peel-projects-link {
+    margin-left: 4px;
+    padding-left: 8px;
+  }
+}
+.VPHome .VPFeatures {
+  padding-top: 32px;
+}
+.VPHome .VPFeature {
+  border-color: var(--vp-c-divider);
+}
+.VPHome .VPFeature:hover,
+.VPHome .VPFeature:focus-visible {
+  border-color: var(--vp-c-brand-1);
+}
+.VPHome .VPFeature .title {
+  font-size: 18px;
+  line-height: 1.4;
+}
+.vp-doc :is(h1, h2, h3) { text-wrap: balance; }
+.vp-doc table { font-size: .95rem; }

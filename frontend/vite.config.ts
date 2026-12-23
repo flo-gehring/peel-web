@@ -23,7 +23,20 @@ export default defineConfig({
   preview: {
     host: '0.0.0.0',
   },
-  plugins: [vue(), vueDevTools()],
+  plugins: [
+    {
+      name: 'serve-handbook-index',
+      configureServer(server) {
+        server.middlewares.use((request, _response, next) => {
+          // Vite's public middleware serves files without resolving directory indexes.
+          request.url = request.url?.replace(/^\/hilfe\/?(?=\?|$)/, '/hilfe/index.html')
+          next()
+        })
+      },
+    },
+    vue(),
+    vueDevTools(),
+  ],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

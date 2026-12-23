@@ -1,5 +1,11 @@
 # frontend
 
+## PEEL-Handbuch
+
+Vor dem ersten Start und vor dem Frontend-Build das [Handbuch](../docs/HANDBUCH.md)
+mit `npm --prefix ../handbook ci` und `npm --prefix ../handbook run build` bereitstellen.
+Vite übernimmt die statischen Seiten aus `public/hilfe/`.
+
 This template should help get you started developing with Vue 3 in Vite.
 
 ## Recommended IDE Setup

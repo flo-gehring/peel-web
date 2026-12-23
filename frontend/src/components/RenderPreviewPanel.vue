@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HelpLink from '@/components/HelpLink.vue'
 import { formatDateTime, t } from '@/i18n'
 import { computed } from 'vue'
 import { useDocumentPreviewStore } from '@/stores/documentPreview'
@@ -12,13 +13,16 @@ const preview = computed(() => previewStore.previews[props.documentId])
   <div class="render-preview-panel">
     <div class="preview-header">
       {{ preview?.name || t('document') }}
+      <HelpLink topic="web.templates.preview" />
       <span v-if="preview?.renderedAt"> · {{ formatDateTime(preview.renderedAt, true) }}</span>
     </div>
     <p v-if="stale && preview?.pdfUrl" class="stale-notice">
       {{ t('theDraftChangedSinceThisPreviewUseRenderPreview') }}
     </p>
     <ul v-if="preview?.warnings?.length" class="stale-notice" role="status">
-      <li v-for="warning in preview.warnings" :key="warning">{{ warning }}</li>
+      <li v-for="warning in preview.warnings" :key="warning">
+        {{ warning }} <HelpLink topic="web.templates.repeat" />
+      </li>
     </ul>
     <p v-if="preview?.isLoading" class="preview-message">{{ t('renderingDocument') }}</p>
     <p v-else-if="preview?.error" class="preview-message preview-error">{{ preview?.error }}</p>

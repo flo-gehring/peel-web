@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HelpLink from '@/components/HelpLink.vue'
 import { formatDateTime, t } from '@/i18n'
 import { ChevronRight, Crown, LogOut, User, UserRoundStar } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
@@ -256,6 +257,7 @@ function deleteProject(): void {
       </section>
       <section class="settings-card">
         <h2>{{ t('members') }}</h2>
+        <HelpLink topic="web.projects.roles" />
         <ul class="settings-list">
           <li v-for="member in settings.members" :key="member.id">
             <div class="member-identity">
