@@ -1,0 +1,29 @@
+services:
+  caddy:
+    environment:
+      PEEL_HOST: localhost
+    ports: !override
+      - '127.0.0.1:80:80'
+      - '127.0.0.1:443:443'
+    build:
+      context: ./frontend/dist
+      dockerfile: ../../deploy/Caddy.Dockerfile
+
+  backend:
+    build:
+      context: ./peelserver/build/libs
+      dockerfile: ../../../deploy/Backend.Dockerfile
+    environment:
+      PEEL_PUBLIC_BASE_URL: https://localhost
+      SPRING_MAIL_HOST: mailpit
+      SPRING_MAIL_PORT: '1025'
+      SPRING_MAIL_USERNAME: local
+      SPRING_MAIL_PASSWORD: local
+      SPRING_APPLICATION_JSON: >-
+        {"spring":{"mail":{"properties":{"mail.smtp.auth":"false","mail.smtp.starttls.enable":"false","mail.smtp.starttls.required":"false"}}}}
+
+  mailpit:
+    image: axllent/mailpit:v1.31.4
+    ports:
+      - '127.0.0.1:8025:8025'
+    networks: [app]

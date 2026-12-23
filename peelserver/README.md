@@ -66,31 +66,12 @@ workspace state after confirmation if there are unsaved changes. Resource-level 
 see [the authorization concept](docs/AUTHORIZATION.md) for rules and implementation details. Members and owners have
 full access to project contents; document references must stay within one project. Print jobs store their own project ID.
 
-## Invited beta
+## Production
 
-Run the backend with `SPRING_PROFILES_ACTIVE=prod` and set
-`PEEL_AUTH_ALLOWLIST_FILE` to the file path as seen by the backend. For example, keep
-`/etc/peel/auth/allowed-emails.txt` on the VPS and mount its directory read-only
-into the container at `/run/peel-auth`. Then use
-`PEEL_AUTH_ALLOWLIST_FILE=/run/peel-auth/allowed-emails.txt`. Mount the directory
-so an editor’s atomic replacement of the file is visible inside the container.
-The backend needs read access and the VPS operator needs write access.
-
-Use one email address per line in UTF-8. Blank lines and lines starting with
-`#` are ignored. SSH into the VPS, edit a copy, and rename it over the original
-so requests always read a complete file:
-
-```sh
-cd /etc/peel/auth
-sudo cp -p allowed-emails.txt allowed-emails.txt.new
-sudoedit allowed-emails.txt.new
-sudo mv allowed-emails.txt.new allowed-emails.txt
-```
-
-Changes take effect without a restart. Removing an address blocks outstanding links and signs that account
-out on its next API request. An empty file denies all sign-ins. A missing,
-unreadable or invalid list blocks sign-in and session access. The production
-profile checks the file at startup and requires an HTTPS origin and secure cookies.
+Run the backend with `SPRING_PROFILES_ACTIVE=prod`. The production profile requires an
+HTTPS origin and secure session cookies. Anyone with a valid email address can request
+a sign-in link. A new account is created on successful confirmation. Access to existing
+projects still requires project membership.
 
 Set `SPRING_MAIL_HOST`, `SPRING_MAIL_USERNAME`, and `SPRING_MAIL_PASSWORD`
 for the SMTP relay. Production defaults to port 587 with required STARTTLS.

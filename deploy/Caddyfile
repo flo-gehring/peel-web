@@ -1,0 +1,24 @@
+{$PEEL_HOST} {
+	header {
+		Referrer-Policy no-referrer
+		X-Content-Type-Options nosniff
+	}
+
+	@api path /api /api/*
+	handle @api {
+		reverse_proxy backend:8080 {
+			header_up -Forwarded
+		}
+	}
+
+	@private path /health /health/* /actuator /actuator/* /v3/api-docs /v3/api-docs/* /swagger-ui /swagger-ui/* /swagger-ui.html
+	handle @private {
+		respond 404
+	}
+
+	handle {
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

@@ -1,0 +1,104 @@
+name: peel-web
+
+x-service-defaults: &service-defaults
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: '3'
+
+services:
+  caddy:
+    <<: *service-defaults
+    image: ${PEEL_CADDY_IMAGE:?Set the Caddy frontend image}
+    environment:
+      PEEL_HOST: ${PEEL_HOST:?Set the public hostname}
+    ports:
+      - '${PEEL_BIND_ADDRESS:-0.0.0.0}:80:80'
+      - '${PEEL_BIND_ADDRESS:-0.0.0.0}:443:443'
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      app:
+        ipv4_address: 172.30.74.2
+
+  backend:
+    <<: *service-defaults
+    image: ${PEEL_BACKEND_IMAGE:?Set the backend image}
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SPRING_MONGODB_URI: mongodb://peel:${PEEL_MONGO_APP_PASSWORD:?Set the MongoDB app password}@mongodb:27017/peel
+      MINIO_URL: http://objects:8333
+      MINIO_ACCESS_NAME: peel
+      MINIO_ACCESS_SECRET: ${PEEL_OBJECT_PASSWORD:?Set the object store password}
+      PEEL_PUBLIC_BASE_URL: https://${PEEL_HOST:?Set the public hostname}
+      PEEL_TRUSTED_PROXY_REGEX: '^172[.]30[.]74[.]2$$'
+      PEEL_MAIL_FROM: ${PEEL_MAIL_FROM:?Set the mail sender}
+      SPRING_MAIL_HOST: ${SPRING_MAIL_HOST:?Set the SMTP hostname}
+      SPRING_MAIL_PORT: ${SPRING_MAIL_PORT:-587}
+      SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:?Set the SMTP username}
+      SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:?Set the SMTP password}
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      objects:
+        condition: service_started
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, http://127.0.0.1:8080/health/ready]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    networks: [app, data]
+
+  mongodb:
+    <<: *service-defaults
+    image: mongo:8.0
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: ${PEEL_MONGO_ADMIN_PASSWORD:?Set the MongoDB admin password}
+      MONGO_INITDB_DATABASE: peel
+      PEEL_MONGO_APP_PASSWORD: ${PEEL_MONGO_APP_PASSWORD:?Set the MongoDB app password}
+    volumes:
+      - mongodb-data:/data/db
+      - ./deploy/mongo-init.js:/docker-entrypoint-initdb.d/peel.js:ro
+    healthcheck:
+      # The temporary init server only listens on loopback.
+      test: [CMD, mongosh, --host, mongodb, --quiet, --eval, 'quit(db.adminCommand({ ping: 1 }).ok ? 0 : 1)']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks: [data]
+
+  objects:
+    <<: *service-defaults
+    image: chrislusf/seaweedfs:4.53
+    command: [mini, -dir=/data, -ip.bind=0.0.0.0]
+    environment:
+      AWS_ACCESS_KEY_ID: peel
+      AWS_SECRET_ACCESS_KEY: ${PEEL_OBJECT_PASSWORD:?Set the object store password}
+      S3_BUCKET: print-jobs
+    volumes:
+      - objects-data:/data
+    networks: [data]
+
+networks:
+  app:
+    ipam:
+      config:
+        - subnet: 172.30.74.0/24
+          ip_range: 172.30.74.128/25
+  data:
+    internal: true
+
+volumes:
+  caddy-data:
+  caddy-config:
+  mongodb-data:
+  objects-data:

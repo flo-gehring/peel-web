@@ -27,5 +27,4 @@ server:
       internal-proxies: "${PEEL_TRUSTED_PROXY_REGEX:(?!)}"
 peel:
   auth:
-    allowlist-file: ${PEEL_AUTH_ALLOWLIST_FILE}
     mail-requests-per-hour: ${PEEL_AUTH_MAIL_REQUESTS_PER_HOUR:100}
