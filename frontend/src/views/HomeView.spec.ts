@@ -4,6 +4,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { api } from '@/adapter/client'
 import HomeView from './HomeView.vue'
+import { useTutorialStore } from '@/stores/tutorial'
 
 vi.mock('@/adapter/client', () => ({ api: { GET: vi.fn(), POST: vi.fn() } }))
 
@@ -37,6 +38,22 @@ beforeEach(() => {
 afterEach(() => wrapper?.unmount())
 
 describe('Project start page', () => {
+  it('only replaces tutorial progress after successfully creating a new project', async () => {
+    const tutorial = useTutorialStore()
+    tutorial.begin('previous')
+    const router = await openHome()
+    await wrapper.get('.tutorial-entry button').trigger('click')
+    client.POST.mockRejectedValueOnce(new Error('Offline'))
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(tutorial.progress?.project).toBe('previous')
+    client.POST.mockResolvedValueOnce({ data: { projectIdApi: { id: 'practice' } } } as never)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(tutorial.progress?.project).toBe('practice')
+    expect(router.currentRoute.value.fullPath).toBe('/projects/practice')
+  })
+
   it('opens creation inline, focuses the name, and cancels back to the project list', async () => {
     await openHome()
     const newProject = wrapper.get('button[aria-controls="new-project-form"]')

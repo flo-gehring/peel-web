@@ -2,6 +2,7 @@ import { ref } from 'vue'
 import { defineStore } from 'pinia'
 
 type RunRequestInfo = {
+  expectedNames?: string[]
   panelId: string
   name: string
   script: string

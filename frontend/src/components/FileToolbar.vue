@@ -112,6 +112,7 @@ async function execute(): Promise<void> {
     return
   }
   const requestId = output.startRun({
+    expectedNames: files.expectedBindings(id).map((binding) => binding.name ?? ''),
     panelId: props.panelId,
     name,
     script,

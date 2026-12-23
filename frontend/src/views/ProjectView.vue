@@ -20,6 +20,7 @@ import { useProjectStore } from '@/stores/projects'
 
 // Mandatory CSS theme import for Dockview
 import 'dockview-vue/dist/styles/dockview.css'
+import TutorialPanel from '@/components/TutorialPanel.vue'
 // Import panel components
 import FileTreePanel from '../components/FileTreePanel.vue'
 import EditorPanel from '../components/EditorPanel.vue'
@@ -71,26 +72,32 @@ onUnmounted(() => {
   disposePanelListener?.()
   selectionStore.activeScriptId = null
 })
-function showOutput(): void {
+function showOutput(inactive = false): void {
   const dock = dockviewApi.value
   if (!dock) return
   const existing = dock.getPanel('output-console')
   if (existing) {
-    existing.api.setActive()
+    if (!inactive) existing.api.setActive()
     return
   }
-  const group =
-    dock.getPanel(lastEditorPanel ?? '')?.group ??
-    dock.groups.find((group) => group.id === editorGroupId.value)
+  const bindings = dock.getPanel('bindings-json')
+  const editor = dock.groups.find((group) => group.id === editorGroupId.value)
   dock.addPanel({
     id: 'output-console',
     component: 'output',
     title: t('output'),
-    initialHeight: Math.max(180, Math.round(window.innerHeight * 0.3)),
-    ...(group ? { position: { referenceGroup: group, direction: 'below' as const } } : {}),
+    inactive,
+    position: bindings
+      ? { referencePanel: bindings }
+      : editor
+        ? { referenceGroup: editor, direction: 'right' }
+        : undefined,
   })
 }
-watch(() => selectionStore.outputVersion, showOutput)
+watch(
+  () => selectionStore.outputVersion,
+  () => showOutput(),
+)
 watch(locale, () => {
   for (const [id, key] of [
     ['file-tree', 'explorer'],
@@ -275,23 +282,13 @@ const onReady = (event: DockviewReadyEvent) => {
   })
 
   dockApi.addPanel({
-    id: 'output-console',
-    component: 'output',
-    title: t('output'),
-    initialHeight: Math.max(220, Math.round(window.innerHeight * 0.3)),
-    position: {
-      referenceGroup: editorGroup,
-      direction: 'below',
-    },
-  })
-
-  dockApi.addPanel({
     id: 'bindings-json',
     component: 'bindings',
     title: t('bindings'),
     initialWidth: percentageWidth(24),
     position: { referenceGroup: editorGroup, direction: 'right' },
   })
+  showOutput(true)
   disposePanelListener?.()
   const listener = dockApi.onDidActivePanelChange(({ panel }) => {
     if (panel?.id.startsWith('editor-') || panel?.id === 'workspace-welcome') {
@@ -303,9 +300,7 @@ const onReady = (event: DockviewReadyEvent) => {
     lastEditorPanel = panel.id
     if (panel.id.startsWith('editor-document-')) dockApi.getPanel('output-console')?.api.close()
     else if (panel.id.startsWith('editor-script-') && !dockApi.getPanel('output-console')) {
-      // Restore the script output area without moving focus away from the editor.
-      showOutput()
-      panel.api.setActive()
+      showOutput(true)
     }
   })
   const removalListener = dockApi.onDidRemovePanel((panel) => {
@@ -536,6 +531,14 @@ async function openFileInEditor(file: PeelWorkspaceDocument) {
         t('projectSettings')
       }}</RouterLink>
     </div>
+    <TutorialPanel
+      v-if="
+        !projectStore.isReadOnly &&
+        projectStore.activeProject?.projectIdApi?.id === route.params.projectId
+      "
+      :key="String(route.params.projectId)"
+      :project-id="String(route.params.projectId)"
+    />
     <DockviewVue
       class="dockview-root"
       :theme="workspaceTheme"
