@@ -6,6 +6,21 @@ import { Printer, Settings } from '@lucide/vue'
 import { useProjectStore } from '@/stores/projects'
 import peelLogo from '@/assets/peel-logo.png'
 import ReceivedInvitations from '@/components/ReceivedInvitations.vue'
+import { useTutorialStore } from '@/stores/tutorial'
+
+const tutorial = useTutorialStore()
+const guided = ref(false)
+function resumeTutorial() {
+  const projectId = tutorial.progress?.project
+  if (!projectId) return
+  tutorial.resume()
+  void router.push({ name: 'project', params: { projectId } })
+}
+function startTutorial() {
+  guided.value = true
+  newProjectName.value = t('tutorialTitle')
+  void openCreate()
+}
 
 const router = useRouter()
 const projectStore = useProjectStore()
@@ -45,6 +60,7 @@ async function openCreate(): Promise<void> {
 async function cancelCreate(): Promise<void> {
   if (isCreating.value) return
   showCreate.value = false
+  guided.value = false
   newProjectName.value = ''
   createError.value = null
   await nextTick()
@@ -59,6 +75,7 @@ async function createProject(): Promise<void> {
     const project = await projectStore.createProject(name)
     const id = project.projectIdApi?.id
     if (!id) throw new Error(t('missingProjectId'))
+    if (guided.value) tutorial.begin(id)
     await router.push({ name: 'project', params: { projectId: id } })
   } catch {
     createError.value = t('theProjectCouldNotBeCreatedPleaseTryAgain')
@@ -95,6 +112,27 @@ onMounted(loadProjects)
         </button>
       </div>
       <ReceivedInvitations />
+      <section v-if="!showCreate" class="tutorial-entry">
+        <strong>{{ t('tutorialTitle') }}</strong>
+        <span>{{ t('tutorialIntro') }}</span>
+        <button
+          v-if="
+            tutorial.progress &&
+            !tutorial.progress.finished &&
+            projectStore.projects.some(
+              (p) => p.projectIdApi?.id === tutorial.progress?.project && p.state === 'ACTIVE',
+            )
+          "
+          class="primary-button"
+          @click="resumeTutorial"
+        >
+          {{ t('tutorialResume') }}
+        </button>
+        <button class="primary-button" @click="startTutorial">
+          {{ t(tutorial.progress ? 'tutorialRepeat' : 'tutorialStart') }}
+        </button>
+      </section>
+      <p v-else-if="guided">{{ t('tutorialCreate') }}</p>
       <div class="project-collection" :aria-busy="isLoading">
         <label class="project-filter"
           >{{ t('show')
@@ -200,6 +238,21 @@ onMounted(loadProjects)
 </template>
 
 <style scoped>
+.tutorial-entry {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 16px 0;
+  padding: 16px;
+  background: var(--peel-surface);
+  border: 1px solid var(--peel-border);
+  border-radius: 10px;
+}
+.tutorial-entry span {
+  flex: 1 1 240px;
+  color: var(--peel-muted);
+}
 .project-filter {
   display: flex;
   align-items: center;
