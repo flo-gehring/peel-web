@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HelpLink from '@/components/HelpLink.vue'
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { NodeViewWrapper, NodeViewContent, nodeViewProps } from '@tiptap/vue-3'
 import { RefreshCw, Trash2 } from '@lucide/vue'
@@ -194,6 +195,7 @@ function addColumn() {
           >
             <RefreshCw :size="14" aria-hidden="true" />
           </button>
+          <HelpLink topic="core.blocks.names" />
         </div>
         <label v-if="!inline && !repeat"
           >{{ t('traceDisplay') }}

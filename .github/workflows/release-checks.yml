@@ -20,6 +20,13 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: diff -u src/types/api.ts frontend/src/types/api.ts
+      - working-directory: handbook
+        env:
+          PEEL_CORE_VERSION: ${{ vars.PEEL_CORE_VERSION }}
+          PEEL_WEB_VERSION: ${{ github.sha }}
+        run: |
+          npm ci
+          npm run build
       - working-directory: frontend
         run: |
           npm ci

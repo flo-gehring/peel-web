@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HelpLink from '@/components/HelpLink.vue'
 import { formatDateTime, t } from '@/i18n'
 import { computed, ref } from 'vue'
 import { useRunOutputStore } from '@/stores/runOutput'
@@ -47,6 +48,7 @@ const lastRun = computed(() => (output.lastRunAt ? formatDateTime(output.lastRun
         ><span aria-hidden="true" class="status-dot"></span>{{ statusLabel }}</span
       >
       <time v-if="lastRun" class="run-time">{{ lastRun }}</time>
+      <HelpLink topic="core.trace.read" />
     </div>
     <div class="output-content">
       <p v-if="output.request" class="output-source">

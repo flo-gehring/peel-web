@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HelpLink from '@/components/HelpLink.vue'
 import { t } from '@/i18n'
 import { computed } from 'vue'
 import { ListPlus } from '@lucide/vue'
@@ -43,6 +44,7 @@ const editorOptions = {
         >{{ t('invalidJson') }} {{ bindingsStore.parseError }}</span
       >
       <span v-else>{{ t('validJson') }}</span>
+      <HelpLink topic="web.scripts.inputs" />
       <button
         type="button"
         class="fill-bindings"

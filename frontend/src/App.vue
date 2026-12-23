@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HelpLink from '@/components/HelpLink.vue'
 import { t } from '@/i18n'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { LogOut, Settings } from '@lucide/vue'
@@ -107,6 +108,7 @@ onUnmounted(() => window.removeEventListener('focus', refreshSession))
           ><strong class="project-breadcrumb">{{ projectName }}</strong></template
         >
       </nav>
+      <HelpLink topic="home" show-label />
       <LanguageSelect />
       <button
         class="logout-button"

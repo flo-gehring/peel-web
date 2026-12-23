@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HelpLink from '@/components/HelpLink.vue'
 import { t } from '@/i18n'
 import { computed, ref, watch } from 'vue'
 import { Eye, Play, Save, Settings, PanelBottom } from '@lucide/vue'
@@ -223,6 +224,7 @@ watch(
     </div>
     <p v-if="saveError || actionError" role="alert" class="action-error">
       {{ saveError || actionError }}
+      <HelpLink v-if="saveError" topic="web.files.conflict" />
     </p>
   </div>
 </template>

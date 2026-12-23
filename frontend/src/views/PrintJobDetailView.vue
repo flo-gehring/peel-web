@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import HelpLink from '@/components/HelpLink.vue'
 import { formatDateTime, t } from '@/i18n'
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -286,6 +287,7 @@ watch(
           <section class="detail-card file-area" aria-labelledby="input-heading">
             <h2 id="input-heading" class="card-heading">
               <FileSpreadsheet :size="20" aria-hidden="true" />{{ t('inputFile') }}
+              <HelpLink topic="web.jobs.csv" />
             </h2>
             <div class="card-body">
               <template v-if="printJob.fileName">
