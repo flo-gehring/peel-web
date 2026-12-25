@@ -18,6 +18,10 @@ server:
         http-only: true
         same-site: lax
         secure: ${SESSION_COOKIE_SECURE:true}
+management:
+  endpoints:
+    access:
+      default: none
 peel:
   execution:
     timeout: ${PEEL_EXECUTION_TIMEOUT:5s}

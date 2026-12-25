@@ -4,6 +4,8 @@ import de.flogehring.peelserver.api.error.ApiErrorResponse;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.context.properties.bind.Bindable;
+import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -24,6 +26,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
+import java.util.Map;
 
 @Configuration
 @EnableWebSecurity
@@ -34,17 +37,32 @@ public class SecurityConfig {
         return new OutboundMailBudget(hourlyLimit);
     }
 
-    private void validateProductionAuthentication(AuthProperties properties, Environment environment) {
+    static void validateProductionAuthentication(AuthProperties properties, Environment environment) {
         if (environment.matchesProfiles("prod")) {
             if (environment.matchesProfiles("dev")
                     || !"https".equals(properties.publicBaseUrl().getScheme())
                     || !environment.getProperty("server.servlet.session.cookie.secure", Boolean.class, false)
-                    || !environment.getProperty("server.servlet.session.cookie.http-only", Boolean.class, false)) {
-                throw new IllegalStateException("Production authentication requires HTTPS, secure HTTP-only cookies and no dev profile");
+                    || !environment.getProperty("server.servlet.session.cookie.http-only", Boolean.class, false)
+                    || !"lax".equalsIgnoreCase(environment.getProperty("server.servlet.session.cookie.same-site"))) {
+                throw new IllegalStateException("Production authentication requires HTTPS, Secure, HttpOnly and SameSite=Lax cookies, and no dev profile");
             }
             for (String key : new String[]{"spring.mail.host", "spring.mail.username", "spring.mail.password"}) {
                 if (environment.getRequiredProperty(key).isBlank()) {
                     throw new IllegalStateException("Missing production relay setting: " + key);
+                }
+            }
+            // The loopback-only Compose rehearsal delivers plaintext mail to its own Mailpit container.
+            if (environment.matchesProfiles("compose-local")
+                    && "localhost".equals(properties.publicBaseUrl().getHost())
+                    && "mailpit".equals(environment.getProperty("spring.mail.host"))) {
+                return;
+            }
+            var mail = Binder.get(environment).bind("spring.mail.properties", Bindable.mapOf(String.class, String.class))
+                    .orElse(Map.of());
+            for (String key : new String[]{"mail.smtp.auth", "mail.smtp.starttls.enable",
+                    "mail.smtp.starttls.required", "mail.smtp.ssl.checkserveridentity"}) {
+                if (!"true".equalsIgnoreCase(mail.get(key))) {
+                    throw new IllegalStateException("Production relay requires " + key);
                 }
             }
         }

@@ -1,6 +1,6 @@
 # Peel Web deployment
 
-Run these commands from the repository root. Docker Compose 2.24.4 or newer is needed for the local port override. Keep one backend instance because sessions, the print executor and project locks are process-local.
+Run these commands from the repository root. Docker Compose 2.24.4 or newer is needed for the local port override. Run one backend instance because sessions, the print executor and project locks are process-local. Run one worker instance per socket volume.
 
 ## Build the images
 
@@ -30,7 +30,7 @@ SPRING_MAIL_USERNAME=local
 SPRING_MAIL_PASSWORD=local
 ```
 
-The local override builds the two application images, binds Caddy and Mailpit to loopback, and uses plain SMTP inside the Compose network. The backend still runs with its `prod` profile and secure session cookies.
+The local override builds the two application images and binds Caddy and Mailpit to loopback. The backend runs with the `prod` and `compose-local` profiles. The local profile permits plain SMTP to Mailpit when the public origin is HTTPS on `localhost`. Session cookies use the production security settings.
 
 ```sh
 docker compose --env-file .env.local -p peel-web-local -f compose.prod.yaml -f compose.local.yaml config --quiet
@@ -61,4 +61,18 @@ On Windows use `curl.exe`. Open `https://localhost/login`, request a link for th
 
 MongoDB, SeaweedFS and the backend have no host ports. Caddy serves the Vue app and forwards `/api` to the backend, which trusts forwarded client IPs only from Caddy's fixed address. If you change the app subnet, update the Caddy address and the backend's proxy regex together.
 
+The production backend checks for authenticated SMTP, required STARTTLS and SMTP server identity verification at startup. Caddy omits request URLs and headers from its error logs. Tomcat access logging is disabled. MongoDB disables sampling of completed slow operations, whose diagnostic entries can include document and query payloads.
+
 MongoDB creates the app's `readWrite` account on first initialization of an empty volume. To rotate the app password, change it in MongoDB before recreating the backend with the new value. The database and object store use named volumes. Keep off-host backups and rehearse recovery before public launch. The health check verifies MongoDB access. Verify SMTP and object storage with a real sign-in and PDF print job.
+
+## Monitoring
+
+Use the optional `compose.monitoring.yaml` overlay to run private Grafana and Prometheus. Set the alert recipient and initial Grafana password in the same `.env.prod` used for Peel. See the [VPS configuration reference](MONITORING_CONFIGURATION.md) for all files and variables, the SSH tunnel, test delivery and log lookup.
+
+## Execution worker
+
+Compose starts the backend and worker from the same image reference. Deploy and roll them back together. The backend authorizes requests, resolves project files, tracks print jobs and stores the PDF output. It sends PEEL execution, script analysis and block discovery, and PDF rendering to the worker through `/run/peel-worker/worker.sock`. The worker runs as UID 10002 with a read-only root filesystem, a temporary filesystem, no database or mail credentials, and no IP network connection.
+
+Compose starts with 1.5 CPUs, 1 GiB RAM and 192 processes or threads for the worker. Set `PEEL_WORKER_CPUS` and `PEEL_WORKER_RAM` in the Compose environment to fit the VPS. For changes to the existing PEEL execution settings, pass the `PEEL_EXECUTION_*` environment variables to the worker service. The worker exits if a compute request exceeds 60 seconds, and Compose restarts it. Work in progress on that worker can fail during the restart.
+
+Backend readiness checks MongoDB and is independent of the worker. During a worker outage, interactive compute requests return HTTP 503 and affected print jobs fail. Login and project access continue. To verify recovery on staging, stop the worker during a batch, check the failed status and project access, then start the worker and retry with a new print job. The socket volume is a small temporary filesystem shared by the two containers.

@@ -1,15 +1,23 @@
 package de.flogehring.peelserver.impl.documenttemplates;
 
+import com.sun.net.httpserver.HttpServer;
 import de.flogehring.peelserver.api.data.template.DocumentNode;
 import de.flogehring.peelserver.impl.renderconfig.ExpressionRenderConfiguration;
 import de.flogehring.peelserver.impl.run.PeelExecutionService;
 import de.flogehring.peelserver.impl.scripts.PeelScript;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.openpdf.text.pdf.PdfReader;
+import org.openpdf.text.pdf.parser.PdfTextExtractor;
 
+import java.net.InetSocketAddress;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static de.flogehring.peelserver.DocumentFixtures.calculation;
 import static de.flogehring.peelserver.DocumentFixtures.doc;
@@ -21,6 +29,42 @@ class StructuredDocumentTest {
     final PeelExecutionService execution = spy(new PeelExecutionService(
             java.time.Duration.ofSeconds(5), 2, 100_000, 64, 500_000, 65_536));
     final DocumentTemplateRenderService renderer = new DocumentTemplateRenderService(execution);
+
+    @Test
+    void pdfIgnoresLocalStylesheetsAndMakesNoHttpResourceRequests(@TempDir Path tempDir) throws Exception {
+        var stylesheet = Files.writeString(tempDir.resolve("fixture.css"), ".probe { display: none; }");
+        var requests = new AtomicInteger();
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/", exchange -> {
+            try (exchange) {
+                requests.incrementAndGet();
+                exchange.sendResponseHeaders(404, -1);
+            }
+        });
+        server.start();
+        try {
+            String fixtureUrl = "http://127.0.0.1:" + server.getAddress().getPort();
+            String html = """
+                    <html xmlns="http://www.w3.org/1999/xhtml">
+                      <head>
+                        <link rel="stylesheet" type="text/css" href="%s" />
+                        <link rel="stylesheet" type="text/css" href="%s/fixture.css" />
+                      </head>
+                      <body>
+                        <p class="probe">Visible content</p>
+                        <p>Always visible</p>
+                        <img src="%s/fixture.png" alt="" />
+                      </body>
+                    </html>
+                    """.formatted(stylesheet.toUri().toASCIIString(), fixtureUrl, fixtureUrl);
+            try (var reader = new PdfReader(DocumentTemplateRenderService.pdf(html))) {
+                assertThat(new PdfTextExtractor(reader).getTextFromPage(1)).contains("Visible content", "Always visible");
+            }
+            assertThat(requests).hasValue(0);
+        } finally {
+            server.stop(0);
+        }
+    }
 
     @Test
     void rejectsOversizedRenderedHtmlAndCanRenderTheNextPreview() {

@@ -13,8 +13,8 @@ const testDocument = {
   content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Test' }] }],
 }
 
-vi.mock('@guolao/vue-monaco-editor', () => ({
-  VueMonacoEditor: { template: '<div class="test-monaco" />' },
+vi.mock('@/adapter/monacoEditor', () => ({
+  default: { template: '<div class="test-monaco" />' },
 }))
 vi.mock('@/adapter/client', () => ({
   api: {

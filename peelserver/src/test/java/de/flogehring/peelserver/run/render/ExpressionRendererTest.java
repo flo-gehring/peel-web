@@ -33,6 +33,16 @@ class ExpressionRendererTest {
     }
 
     @Test
+    void renderConfigurationsCannotInvokeMethodsOnTraceValues() {
+        var renderer = ExpressionRenderer.of(ExpressionRenderConfiguration.of(
+                Map.of(TraceExpressionKind.LITERAL, "{{ valueText.length() }}"), Map.of()));
+
+        assertThatThrownBy(() -> renderer.render(literal("42")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasCauseInstanceOf(io.pebbletemplates.pebble.error.ClassAccessException.class);
+    }
+
+    @Test
     void rejectsOversizedTemplateOutput() {
         var renderer = ExpressionRenderer.of(ExpressionRenderConfiguration.of(
                 Map.of(TraceExpressionKind.LITERAL, "{% for i in range(1, 10000) %}" + "x".repeat(40) + "{% endfor %}"),

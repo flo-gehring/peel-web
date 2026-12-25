@@ -44,6 +44,8 @@ services:
       SPRING_MAIL_PORT: ${SPRING_MAIL_PORT:-587}
       SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:?Set the SMTP username}
       SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:?Set the SMTP password}
+    volumes:
+      - worker-socket:/run/peel-worker:ro
     depends_on:
       mongodb:
         condition: service_healthy
@@ -57,9 +59,36 @@ services:
       start_period: 30s
     networks: [app, data]
 
+  worker:
+    <<: *service-defaults
+    image: ${PEEL_BACKEND_IMAGE:?Set the backend image}
+    command: [--peel-compute-worker, /run/peel-worker/worker.sock]
+    user: '10002:10001'
+    network_mode: none
+    read_only: true
+    init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: ${PEEL_WORKER_CPUS:-1.5}
+    mem_limit: ${PEEL_WORKER_RAM:-1g}
+    pids_limit: 192
+    environment:
+      JAVA_TOOL_OPTIONS: '-XX:ActiveProcessorCount=2 -XX:+ExitOnOutOfMemoryError'
+    volumes:
+      - worker-socket:/run/peel-worker
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128m,mode=1777
+    healthcheck:
+      test: [CMD-SHELL, "grep -Fq ' /run/peel-worker/worker.sock' /proc/net/unix"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+      start_period: 20s
+
   mongodb:
     <<: *service-defaults
     image: mongo:8.0
+    command: [mongod, --slowOpSampleRate, '0']
     environment:
       MONGO_INITDB_ROOT_USERNAME: admin
       MONGO_INITDB_ROOT_PASSWORD: ${PEEL_MONGO_ADMIN_PASSWORD:?Set the MongoDB admin password}
@@ -102,3 +131,9 @@ volumes:
   caddy-config:
   mongodb-data:
   objects-data:
+  worker-socket:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: 'size=1m,uid=10002,gid=10001,mode=0750,noexec,nosuid,nodev'

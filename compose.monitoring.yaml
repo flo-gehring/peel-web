@@ -1,0 +1,69 @@
+x-monitoring-defaults: &monitoring-defaults
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: '3'
+
+services:
+  backend:
+    environment:
+      MANAGEMENT_SERVER_PORT: '8081'
+      MANAGEMENT_SERVER_ADDRESS: 172.30.76.2
+      MANAGEMENT_ENDPOINT_PROMETHEUS_ACCESS: read-only
+      MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: prometheus
+      MANAGEMENT_ENDPOINTS_WEB_DISCOVERY_ENABLED: 'false'
+    networks:
+      monitoring:
+        ipv4_address: 172.30.76.2
+
+  prometheus:
+    <<: *monitoring-defaults
+    image: prom/prometheus:v3.13.7
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=14d
+      - --storage.tsdb.retention.size=512MB
+    volumes:
+      - ./deploy/monitoring/prometheus.yaml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks: [monitoring]
+
+  grafana:
+    <<: *monitoring-defaults
+    image: grafana/grafana:13.4.1
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${PEEL_GRAFANA_ADMIN_PASSWORD:?Set the initial Grafana password}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_SMTP_ENABLED: 'true'
+      GF_SMTP_HOST: ${SPRING_MAIL_HOST:?Set the SMTP hostname}:${SPRING_MAIL_PORT:-587}
+      GF_SMTP_USER: ${SPRING_MAIL_USERNAME:?Set the SMTP username}
+      GF_SMTP_PASSWORD: ${SPRING_MAIL_PASSWORD:?Set the SMTP password}
+      GF_SMTP_FROM_ADDRESS: ${PEEL_MAIL_FROM:?Set the verified mail sender}
+      GF_SMTP_FROM_NAME: Peel Monitoring
+      GF_SMTP_STARTTLS_POLICY: MandatoryStartTLS
+      PEEL_ALERT_EMAIL: ${PEEL_ALERT_EMAIL:?Set the alert recipient}
+    ports:
+      - '127.0.0.1:3000:3000'
+    volumes:
+      - ./deploy/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on: [prometheus]
+    networks: [monitoring, monitoring-egress]
+
+networks:
+  monitoring:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.76.0/28
+  monitoring-egress:
+
+volumes:
+  prometheus-data:
+  grafana-data:

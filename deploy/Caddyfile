@@ -1,3 +1,13 @@
+{
+	log {
+		format filter {
+			request>uri delete
+			request>headers delete
+			resp_headers delete
+		}
+	}
+}
+
 {$PEEL_HOST} {
 	header {
 		Referrer-Policy no-referrer
@@ -6,8 +16,12 @@
 
 	@api path /api /api/*
 	handle @api {
+		request_body {
+			max_size 32MiB
+		}
 		reverse_proxy backend:8080 {
 			header_up -Forwarded
+			header_up -X-Forwarded-Port
 		}
 	}
 

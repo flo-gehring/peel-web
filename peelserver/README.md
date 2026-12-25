@@ -117,6 +117,11 @@ before a schema change.
 
 ## Script, analysis and rendering limits
 
+The `prod` profile sends computation to the execution worker over a Unix socket
+at `/run/peel-worker/worker.sock`. The Compose stack starts both services.
+An unavailable worker returns HTTP 503 for interactive requests and can fail a
+print job. Development and tests can execute the same computation locally.
+
 Script runs and scripts used by document previews and print jobs run in a separate
 JVM. The server terminates the worker if it exceeds `PEEL_EXECUTION_TIMEOUT`
 (default `5s`, including JVM startup and trace serialization). The limit applies
@@ -146,8 +151,9 @@ Rendering limits each document to eight linked scripts, 20,000 render operations
 and 1,048,576 characters of generated body HTML, plus 100 PDF pages and 10 MiB of
 PDF output. Expression templates have their own fragment output and recursion
 limits. References to external Pebble templates are disabled. The PDF renderer
-loads its bundled stylesheet and skips image resources. Analysis and PDF layout
-still run in the server JVM and have no process deadline.
+loads its bundled stylesheet and skips image resources. In production, the
+worker runs analysis and PDF layout and restarts if a compute request takes
+longer than 60 seconds.
 
 ## Project files
 

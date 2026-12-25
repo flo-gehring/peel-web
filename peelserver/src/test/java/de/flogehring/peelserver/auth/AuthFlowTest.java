@@ -19,6 +19,7 @@ import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.authentication.ott.GenerateOneTimeTokenRequest;
 import org.springframework.security.authentication.ott.OneTimeTokenService;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import de.flogehring.peelserver.impl.monitoring.OperationMetrics;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -40,6 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("prod")
 @Import({SecurityConfig.class, AuthLinkService.class, SpringUserDetailService.class})
 class AuthFlowTest {
+    @MockitoBean OperationMetrics metrics;
     @Autowired
     MockMvc mvc;
     @Autowired
@@ -71,6 +73,9 @@ class AuthFlowTest {
         assertThat(body).contains("https://beta.example.test/login/confirm?token=", "redirect=");
         String token = body.split("token=")[1].split("[&\\s]")[0];
         assertThat(body).contains("sign-in code into the sign-in dialog:\n\n" + token + "\n\n");
+        mvc.perform(post("/api/auth/login").param("token", token))
+                .andExpect(status().isForbidden()).andExpect(jsonPath("$.error.code").value("csrf_invalid"));
+        verify(users, never()).insert(any(UserPersistence.class));
         var login = mvc.perform(post("/api/auth/login").with(csrf()).param("token", token))
                 .andExpect(status().isNoContent()).andReturn();
         verify(users).insert(any(UserPersistence.class));

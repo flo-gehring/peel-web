@@ -2,10 +2,13 @@ package de.flogehring.peelserver.auth;
 
 import de.flogehring.peelserver.api.data.print.jobs.PrintJobId;
 import de.flogehring.peelserver.api.data.print.jobs.PrintJobStatus;
+import de.flogehring.peelserver.api.data.template.DocumentPreviewResponse;
 import de.flogehring.peelserver.impl.documenttemplates.Document;
 import de.flogehring.peelserver.impl.documenttemplates.DocumentId;
 import de.flogehring.peelserver.impl.documenttemplates.DocumentTemplateRenderService;
 import de.flogehring.peelserver.impl.filestorage.StorageService;
+import de.flogehring.peelserver.impl.monitoring.OperationMetrics;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import de.flogehring.peelserver.impl.printjobs.PrintJobPersistence;
 import de.flogehring.peelserver.impl.printjobs.PrintJobRepository;
 import de.flogehring.peelserver.impl.printjobs.PrintJobRunner;
@@ -37,7 +40,8 @@ class ProjectPrintJobCompletionTest {
         var jobs = mock(PrintJobRepository.class);
         var storage = mock(StorageService.class);
         var execution = new PeelExecutionService(Duration.ofSeconds(5), 2, 100_000, 64, 500_000, 65_536);
-        var runner = new PrintJobRunner(jobs, storage, new DocumentTemplateRenderService(execution));
+        var meters = new SimpleMeterRegistry();
+        var runner = new PrintJobRunner(jobs, storage, new DocumentTemplateRenderService(execution), new OperationMetrics(meters));
         var job = PrintJobPersistence.init(new PrintJobId("job"), new DocumentId("template"), new ProjectId("project"), "Job", "Template");
         job.updateFileName("data.csv");
         job.updateStatus(PrintJobStatus.CALCULATING);
@@ -64,6 +68,9 @@ class ProjectPrintJobCompletionTest {
         assertThat(job.getPrintJobPersistenceData().fileIds()).containsExactly("job_1.pdf", "job_2.pdf");
         verify(storage, times(2)).uploadFile(anyString(), anyString(), any(), anyLong(), eq("application/pdf"));
         verify(jobs).save(job);
+        assertThat(meters.get("peel.print.finished").tag("outcome", "success").counter().count()).isEqualTo(1);
+        assertThat(meters.get("peel.print.duration").tag("outcome", "success").timer().count()).isEqualTo(1);
+        assertThat(meters.find("peel.operation.duration").timers()).allSatisfy(timer -> assertThat(timer.count()).isZero());
     }
 
     @Test
@@ -71,7 +78,8 @@ class ProjectPrintJobCompletionTest {
         var jobs = mock(PrintJobRepository.class);
         var storage = mock(StorageService.class);
         var renderer = mock(DocumentTemplateRenderService.class);
-        var runner = new PrintJobRunner(jobs, storage, renderer);
+        when(renderer.preview(any(), any())).thenReturn(new DocumentPreviewResponse(new byte[]{1}, List.of()));
+        var runner = new PrintJobRunner(jobs, storage, renderer, new OperationMetrics(new SimpleMeterRegistry()));
         var job = PrintJobPersistence.init(new PrintJobId("job"), new DocumentId("template"), new ProjectId("project"), "Job", "Template");
         job.updateFileName("data.csv");
         job.updateStatus(PrintJobStatus.CALCULATING);
@@ -84,5 +92,32 @@ class ProjectPrintJobCompletionTest {
         runner.run(job, new Document("Template", Map.of(), textDocument(), ExpressionRenderConfiguration.defaultConfig()));
         verify(jobs, times(1)).save(job);
         assertThat(job.getPrintJobPersistenceData().status()).isEqualTo(PrintJobStatus.FAILED);
+    }
+
+    @Test
+    void doesNotCountACompletedJobWhenSavingTheEndStatusFails() {
+        var jobs = mock(PrintJobRepository.class);
+        var storage = mock(StorageService.class);
+        var renderer = mock(DocumentTemplateRenderService.class);
+        var meters = new SimpleMeterRegistry();
+        var runner = new PrintJobRunner(jobs, storage, renderer, new OperationMetrics(meters));
+        var job = PrintJobPersistence.init(new PrintJobId("job"), new DocumentId("template"),
+                new ProjectId("project"), "Job", "Template");
+        job.updateFileName("data.csv");
+        job.updateStatus(PrintJobStatus.CALCULATING);
+        when(renderer.preview(any(), any())).thenReturn(new DocumentPreviewResponse(new byte[]{1}, List.of()));
+        when(jobs.save(job)).thenThrow(new IllegalStateException("MongoDB could not save the terminal state"));
+        doAnswer(invocation -> {
+            Consumer<InputStream> process = invocation.getArgument(2);
+            process.accept(new ByteArrayInputStream("amount\n1\n".getBytes(UTF_8)));
+            return null;
+        }).when(storage).processFile(anyString(), eq("job"), any());
+
+        runner.run(job, new Document("Template", Map.of(), textDocument(), ExpressionRenderConfiguration.defaultConfig()));
+
+        verify(jobs).save(job);
+        assertThat(meters.get("peel.print.finished").tag("outcome", "success").counter().count()).isZero();
+        assertThat(meters.get("peel.infrastructure.errors").tag("cause", "print_state_write_failed").counter().count())
+                .isEqualTo(1);
     }
 }
