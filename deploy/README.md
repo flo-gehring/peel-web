@@ -1,5 +1,7 @@
 # Peel Web deployment
 
+For updates to an existing VPS, follow the [release runbook](../docs/RELEASE_ABLAUF.md). See the [C4 architecture views](../docs/ARCHITEKTUR.md) for service responsibilities and dependencies.
+
 Run these commands from the repository root. Docker Compose 2.24.4 or newer is needed for the local port override. Run one backend instance because sessions, the print executor and project locks are process-local. Run one worker instance per socket volume.
 
 ## Build the images

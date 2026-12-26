@@ -2,6 +2,8 @@
 
 The public beta uses self-service email sign-in. This checklist assumes one backend on an EU VPS, with local MongoDB and private object storage, plus an external SMTP relay. See the [deployment plan](DEPLOYMENT_PLAN.md) for infrastructure details.
 
+For updates to an existing VPS, use the [release runbook](RELEASE_ABLAUF.md).
+
 ## App changes in implementation order
 
 - [x] **Enable self-service email sign-in in production.** A new user receives a single-use link and gets an account after successful confirmation.
