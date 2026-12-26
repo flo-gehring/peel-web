@@ -6,7 +6,7 @@ Run these commands from the repository root. Docker Compose 2.24.4 or newer is n
 
 ## Build the images
 
-Follow the [release build instructions](../docs/RELEASE_ABLAUF.md#2-images-auf-einem-build-rechner-bauen-und-veröffentlichen) to build the handbook, frontend and backend. For a local rehearsal, stop after producing `frontend/dist` and a single `peelserver-*.jar` in `peelserver/build/libs`. The local override builds the Docker images from those outputs. The [backend README](../peelserver/README.md#production) also describes building with an adjacent Core checkout.
+Follow the [manual build instructions](../docs/RELEASE_ABLAUF.md#images-manuell-bauen-und-veröffentlichen) to build the handbook, frontend and backend. For a local rehearsal, stop after producing `frontend/dist` and a single `peelserver-*.jar` in `peelserver/build/libs`. The local override builds the Docker images from those outputs. The [backend README](../peelserver/README.md#production) also describes building with an adjacent Core checkout.
 
 ## Local rehearsal
 

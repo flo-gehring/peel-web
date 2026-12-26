@@ -1,0 +1,103 @@
+name: Publish release images
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      PEEL_WEB_VERSION: ${{ github.event.release.tag_name }}
+      PEEL_CORE_VERSION: ${{ vars.PEEL_CORE_VERSION }}
+      PEEL_CORE_REPOSITORY_URL: ${{ vars.PEEL_CORE_REPOSITORY_URL }}
+    steps:
+      - name: Validate release settings
+        run: |
+          if [[ ! "$PEEL_WEB_VERSION" =~ ^[0-9A-Za-z_][0-9A-Za-z_.-]{0,127}$ ]]; then
+            echo "::error::The release tag must be a valid Docker image tag."
+            exit 1
+          fi
+          if [[ -z "$PEEL_CORE_VERSION" ]]; then
+            echo "::error::Set the PEEL_CORE_VERSION repository variable before publishing a release."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            handbook/package-lock.json
+            frontend/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+
+      - name: Check generated API types
+        run: diff -u src/types/api.ts frontend/src/types/api.ts
+      - name: Build handbook
+        working-directory: handbook
+        run: |
+          npm ci
+          npm run build
+      - name: Test and build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test
+          npm run build
+      - name: Test and build backend
+        working-directory: peelserver
+        env:
+          ORG_GRADLE_PROJECT_peelCoreUsername: ${{ vars.PEEL_CORE_READ_USERNAME || github.actor }}
+          ORG_GRADLE_PROJECT_peelCorePassword: ${{ secrets.PEEL_CORE_READ_TOKEN || github.token }}
+        run: |
+          args=("-PpeelVersion=$PEEL_CORE_VERSION" "-PreleaseVersion=$PEEL_WEB_VERSION")
+          if [[ -n "$PEEL_CORE_REPOSITORY_URL" ]]; then
+            args+=("-PpeelRepositoryUrl=$PEEL_CORE_REPOSITORY_URL")
+          fi
+          bash ./gradlew --no-daemon clean "${args[@]}" test bootJar
+
+      - name: Build release images
+        env:
+          REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          registry="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}"
+          caddy_image="$registry/peel-web-caddy:$PEEL_WEB_VERSION"
+          backend_image="$registry/peel-web-backend:$PEEL_WEB_VERSION"
+          docker build --platform linux/amd64 --label "org.opencontainers.image.source=$REPOSITORY_URL" \
+            -f deploy/Caddy.Dockerfile -t "$caddy_image" frontend/dist
+          docker build --platform linux/amd64 --label "org.opencontainers.image.source=$REPOSITORY_URL" \
+            -f deploy/Backend.Dockerfile -t "$backend_image" peelserver/build/libs
+          printf 'CADDY_IMAGE=%s\nBACKEND_IMAGE=%s\n' "$caddy_image" "$backend_image" >> "$GITHUB_ENV"
+
+      - name: Push images to GHCR
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$CADDY_IMAGE"
+          docker push "$BACKEND_IMAGE"
+
+          caddy_digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$CADDY_IMAGE")
+          backend_digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$BACKEND_IMAGE")
+          {
+            printf '### Release images\n\n'
+            printf -- '- Commit: `%s`\n' "$GITHUB_SHA"
+            printf -- '- Peel Web: `%s`\n' "$PEEL_WEB_VERSION"
+            printf -- '- Peel Core: `%s`\n\n' "$PEEL_CORE_VERSION"
+            printf '```dotenv\nPEEL_CADDY_IMAGE=%s\nPEEL_BACKEND_IMAGE=%s\n```\n' "$caddy_digest" "$backend_digest"
+          } >> "$GITHUB_STEP_SUMMARY"

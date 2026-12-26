@@ -1,6 +1,6 @@
 # PEEL WEB auf einem eingerichteten VPS aktualisieren
 
-Der Ablauf beginnt mit einem geprüften Git-Commit. Ein Build-Rechner erstellt daraus zwei Docker-Images und lädt sie in eine Registry. Auf dem VPS aktualisierst du anschließend den Git-Checkout und die Image-Referenzen in `.env.prod` und startest die neue Version mit Docker Compose.
+Der Ablauf beginnt mit einem geprüften Git-Commit. Wenn du dazu ein GitHub Release veröffentlichst, baut GitHub Actions zwei Docker-Images und lädt sie in die GitHub Container Registry (GHCR). Auf dem VPS aktualisierst du anschließend den Git-Checkout und die Image-Referenzen in `.env.prod` und startest die neue Version mit Docker Compose.
 
 ## 1. Commit in GitHub prüfen
 
@@ -9,9 +9,16 @@ Der Ablauf beginnt mit einem geprüften Git-Commit. Ein Build-Rechner erstellt d
 - `frontend` prüft die übereinstimmenden API-Typen und baut das Handbuch. Außerdem führt der Job die Frontend-Tests aus und baut die Vue-Anwendung inklusive Type-Check.
 - `backend` führt die Tests aus und baut das Spring-Boot-JAR. Wenn die Actions-Variable `PEEL_CORE_VERSION` leer ist, wird der Job übersprungen. Für einen Release muss er erfolgreich durchgelaufen sein. Die Einstellungen für das Maven-Paket stehen in der [Backend-Dokumentation](../peelserver/README.md#production).
 
-**Ein GitHub Release ist für PEEL WEB optional.** Ein Release-Eintrag eignet sich für Versionshinweise, ein Git-Tag als Referenz auf den geprüften Commit. Die Versionsnummer für den Build vergibst du selbst. Der vorhandene Workflow veröffentlicht keine Docker-Images und aktualisiert den VPS nicht. Bei einer neuen Peel-Core-Version muss das entsprechende Maven-Paket vorher verfügbar sein. Im separaten Core-Repository stößt dessen Versions-Tag die Veröffentlichung an. Für einen reinen Web-Release verwendest du die bereits veröffentlichte Core-Version aus dem geprüften Lauf. [Core-Veröffentlichung und Paket-Zugang](../peelserver/README.md#production)
+Bei einer neuen Peel-Core-Version muss das entsprechende Maven-Paket vorher verfügbar sein. Im separaten Core-Repository stößt dessen Versions-Tag die Veröffentlichung an. Für einen reinen Web-Release verwendest du die bereits veröffentlichte Core-Version aus dem geprüften Lauf. [Core-Veröffentlichung und Paket-Zugang](../peelserver/README.md#production)
 
-## 2. Images auf einem Build-Rechner bauen und veröffentlichen
+## 2. Release-Images veröffentlichen
+
+1. Verwende in den Repository-Einstellungen dieselben Actions-Variablen für `PEEL_CORE_VERSION` und `PEEL_CORE_REPOSITORY_URL` wie im erfolgreichen Prüflauf. Für das bestehende Core-Paket lautet die URL `https://maven.pkg.github.com/flo-gehring/peel`. Falls der Zugriff auf Maven mit dem Workflow-Token scheitert, verwende wie bei **Release checks** die Variable `PEEL_CORE_READ_USERNAME` und das Secret `PEEL_CORE_READ_TOKEN`. [Core-Paket-Zugang](../peelserver/README.md#production)
+2. Veröffentliche unter **Releases → Draft a new release** ein Release oder Prerelease mit einem neuen Tag am geprüften Commit, zum Beispiel `0.1.0-beta.1`. Der Tag dient als Web-Version und Image-Tag.
+3. Öffne den Lauf **Actions → Publish release images**. Der Workflow baut das Handbuch, prüft und baut Frontend und Backend und veröffentlicht die beiden Images `peel-web-caddy` und `peel-web-backend` für `linux/amd64`. Er meldet sich mit dem bereitgestellten `GITHUB_TOKEN` bei GHCR an. Falls ein bereits vorhandenes Paket den Push ablehnt, gib dem Repository in den Paketeinstellungen unter **Manage Actions access** Schreibzugriff. [Workflow](../.github/workflows/release-images.yml) · [GitHub-Paketberechtigungen](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)
+4. Übernimm aus der Zusammenfassung des erfolgreichen Laufs den Commit und die beiden Einträge für `PEEL_CADDY_IMAGE` und `PEEL_BACKEND_IMAGE`. Die Einträge enthalten die unveränderlichen Digests für `.env.prod`. Der Worker verwendet dasselbe Image wie das Backend.
+
+### Images manuell bauen und veröffentlichen
 
 Verwende einen frischen Checkout des geprüften Commits und einen Build-Rechner mit Node.js 24, JDK 25 und Docker. Der Rechner sollte für dieselbe CPU-Architektur wie der VPS bauen. Bei unterschiedlichen Architekturen setze die Zielplattform bei beiden Docker-Builds entsprechend, etwa `--platform linux/amd64` für einen x86-64-VPS. Führe die folgenden Befehle im Repository-Stammverzeichnis in Bash aus. Ersetze die Beispielversion und verwende dieselben Core-Einstellungen wie im erfolgreichen CI-Lauf.
 
