@@ -34,6 +34,11 @@ class LanguageContractTest {
                         .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(principal)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/api/scripts/analyze'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/me/tokens'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/me/tokens'].post.responses['201']").exists())
+                .andExpect(jsonPath("$.paths['/api/me/tokens/{tokenId}'].delete.responses['204']").exists())
+                .andExpect(jsonPath("$.components.schemas.ApiTokenScope.enum",
+                        org.hamcrest.Matchers.hasItems("DOCUMENTS_PREVIEW", "PRINT_JOBS_RUN", "RENDER_CONFIGS_WRITE")))
                 .andExpect(jsonPath("$.components.schemas.Symbol.properties.kind.enum",
                         org.hamcrest.Matchers.containsInAnyOrder("VARIABLE", "PARAMETER", "FUNCTION")))
                 .andExpect(jsonPath("$.components.schemas.Symbol.properties.origin.enum",

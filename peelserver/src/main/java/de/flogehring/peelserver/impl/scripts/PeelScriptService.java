@@ -24,13 +24,13 @@ public class PeelScriptService implements PeelScriptController {
 
     @Override
     public RunResponse run(RunRequest request, SpringUserDetails user) {
-        return projectAccess.active(new ProjectId(request.projectId().id()), user.getUserId(),
+        return projectAccess.active(new ProjectId(request.projectId().id()), user,
                 () -> metrics.measure("script_run", () -> runService.run(request)));
     }
 
     @Override
     public AnalysisResult analyze(AnalyzeRequest request, SpringUserDetails user) {
-        projectAccess.requireProjectAccess(new ProjectId(request.projectId().id()), user.getUserId());
+        projectAccess.requireProjectAccess(new ProjectId(request.projectId().id()), user);
         return analysisService.analyze(request);
     }
 }

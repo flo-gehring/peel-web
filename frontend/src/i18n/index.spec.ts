@@ -36,6 +36,7 @@ describe('internationalization', () => {
           names: 'A, B',
           email: 'a@example.test',
           seconds: 3,
+          when: '31.01.2026',
           project: 'Äpfel',
           symbol: '＋',
           kind: 'EXPR',
