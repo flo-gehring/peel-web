@@ -384,6 +384,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listApiTokens"];
+        put?: never;
+        post: operations["createApiToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/invitations/{token}/decline": {
         parameters: {
             query?: never;
@@ -657,6 +673,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/tokens/{tokenId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["revokeApiToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -881,6 +913,33 @@ export interface components {
         };
         EmailRequest: {
             email: string;
+        };
+        /** @enum {string} */
+        ApiTokenScope: "SCRIPTS_READ" | "SCRIPTS_WRITE" | "SCRIPTS_RUN" | "DOCUMENTS_READ" | "DOCUMENTS_WRITE" | "DOCUMENTS_PREVIEW" | "RENDER_CONFIGS_READ" | "RENDER_CONFIGS_WRITE" | "PRINT_JOBS_READ" | "PRINT_JOBS_RUN";
+        CreateApiToken: {
+            name: string;
+            projectId: string;
+            scopes: components["schemas"]["ApiTokenScope"][];
+            /** Format: int32 */
+            expiresInDays?: number;
+        };
+        /** @enum {string} */
+        ApiTokenStatus: "ACTIVE" | "EXPIRED" | "REVOKED";
+        ApiTokenSummary: {
+            id: string;
+            name: string;
+            projectId: string;
+            scopes: components["schemas"]["ApiTokenScope"][];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+            status: components["schemas"]["ApiTokenStatus"];
+        };
+        CreatedApiToken: {
+            metadata: components["schemas"]["ApiTokenSummary"];
+            /** @description Secret returned only upon creation */
+            token: string;
         };
         DocumentPreviewRequest: {
             projectId: components["schemas"]["ProjectIdApi"];
@@ -1361,7 +1420,7 @@ export interface operations {
                     "*/*": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Invalid CSRF token */
+            /** @description Invalid CSRF token or insufficient token permissions */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1433,7 +1492,7 @@ export interface operations {
                     "*/*": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Invalid CSRF token */
+            /** @description Invalid CSRF token or insufficient token permissions */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1501,7 +1560,7 @@ export interface operations {
                     "*/*": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Invalid CSRF token */
+            /** @description Invalid CSRF token or insufficient token permissions */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1763,7 +1822,7 @@ export interface operations {
                     "*/*": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Invalid CSRF token */
+            /** @description Invalid CSRF token or insufficient token permissions */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1834,7 +1893,7 @@ export interface operations {
                     "*/*": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Invalid CSRF token */
+            /** @description Invalid CSRF token or insufficient token permissions */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2100,6 +2159,50 @@ export interface operations {
             };
         };
     };
+    listApiTokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ApiTokenSummary"][];
+                };
+            };
+        };
+    };
+    createApiToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateApiToken"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CreatedApiToken"];
+                };
+            };
+        };
+    };
     declineInvitation: {
         parameters: {
             query?: never;
@@ -2314,7 +2417,7 @@ export interface operations {
                     "*/*": components["schemas"]["ApiErrorResponse"];
                 };
             };
-            /** @description Invalid CSRF token */
+            /** @description Invalid CSRF token or insufficient token permissions */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2502,6 +2605,26 @@ export interface operations {
             path: {
                 id: string;
                 invitationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    revokeApiToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tokenId: string;
             };
             cookie?: never;
         };

@@ -22,6 +22,12 @@ const router = createRouter({
       component: LoginView,
     },
     {
+      path: '/integrations',
+      name: 'integrations',
+      component: () => import('../views/ApiIntegrationsView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
       path: '/login/sent',
       name: 'one-time-link-sent',
       component: OneTimeLinkSentView,

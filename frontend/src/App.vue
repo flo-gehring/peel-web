@@ -107,6 +107,11 @@ onUnmounted(() => window.removeEventListener('focus', refreshSession))
             ><Settings :size="18" aria-hidden="true" /></RouterLink
           ><strong class="project-breadcrumb">{{ projectName }}</strong></template
         >
+        <RouterLink
+          to="/integrations"
+          :aria-current="route.name === 'integrations' ? 'page' : undefined"
+          >{{ t('apiIntegrations') }}</RouterLink
+        >
       </nav>
       <HelpLink topic="home" show-label />
       <LanguageSelect />

@@ -25,7 +25,7 @@ public class DocumentTemplateService implements DocumentTemplateController {
 
     @Override
     public DocumentPreviewResponse previewDocument(DocumentPreviewRequest request, SpringUserDetails user) {
-        return projectAccess.active(new ProjectId(request.projectId().id()), user.getUserId(), () -> metrics.measure("pdf_preview", () -> {
+        return projectAccess.active(new ProjectId(request.projectId().id()), user, () -> metrics.measure("pdf_preview", () -> {
             var document = references.resolve(new ProjectId(request.projectId().id()), "Preview", request.document(), request.renderConfigId());
             return renderer.preview(document, request.bindings());
         }));
@@ -34,7 +34,7 @@ public class DocumentTemplateService implements DocumentTemplateController {
     @Override
     public DocumentPreviewResponse previewDocument(String id, Map<String, Object> bindings, SpringUserDetails user) {
         var file = files.findById(id).filter(value -> value.content() instanceof FileContent.DocumentContent).orElseThrow(ProjectAccessService::notFound);
-        return projectAccess.active(file.projectId(), user.getUserId(), () -> metrics.measure("pdf_preview", () -> {
+        return projectAccess.active(file.projectId(), user, () -> metrics.measure("pdf_preview", () -> {
             var fresh = files.findById(id).filter(value -> value.projectId().equals(file.projectId())).orElseThrow(ProjectAccessService::notFound);
             return renderer.preview(references.resolve(fresh), bindings);
         }));

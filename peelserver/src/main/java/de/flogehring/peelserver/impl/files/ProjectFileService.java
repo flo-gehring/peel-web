@@ -3,6 +3,9 @@ package de.flogehring.peelserver.impl.files;
 import de.flogehring.peelserver.api.data.files.FileData.CreateFile;
 import de.flogehring.peelserver.api.data.files.FileData.FileSummary;
 import de.flogehring.peelserver.api.data.files.FileData.UpdateFile;
+import de.flogehring.peelserver.api.data.auth.ApiTokenData.Scope;
+import de.flogehring.peelserver.impl.auth.ApiTokenPrincipal;
+import de.flogehring.peelserver.impl.auth.AuthRequestException;
 import de.flogehring.peelserver.impl.project.ProjectAccessService;
 import de.flogehring.peelserver.impl.project.ProjectId;
 import de.flogehring.peelserver.impl.users.SpringUserDetails;
@@ -18,22 +21,33 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
 public class ProjectFileService {
+    private static final Map<String, Scope> READ_SCOPES = Map.of(
+            "script", Scope.SCRIPTS_READ, "document", Scope.DOCUMENTS_READ, "render-config", Scope.RENDER_CONFIGS_READ);
+    private static final Map<String, Scope> WRITE_SCOPES = Map.of(
+            "script", Scope.SCRIPTS_WRITE, "document", Scope.DOCUMENTS_WRITE, "render-config", Scope.RENDER_CONFIGS_WRITE);
     private final ProjectFileRepository files;
     private final ProjectAccessService access;
     private final MongoTemplate mongo;
 
     public List<FileSummary> list(String projectId, String type, SpringUserDetails user) {
         var project = new ProjectId(projectId);
-        access.requireProjectAccess(project, user.getUserId());
-        if (type != null && !Set.of("script", "render-config", "document").contains(type))
+        access.requireProjectAccess(project, user);
+        if (type != null && !READ_SCOPES.containsKey(type))
             throw new IllegalArgumentException("Unknown file type");
         var criteria = Criteria.where("projectId").is(project);
-        if (type != null) criteria.and("content._class").is(type);
+        if (user instanceof ApiTokenPrincipal token) {
+            var readable = READ_SCOPES.entrySet().stream()
+                    .filter(entry -> (type == null || type.equals(entry.getKey())) && token.has(entry.getValue()))
+                    .map(Map.Entry::getKey).toList();
+            if (readable.isEmpty()) return List.of();
+            criteria.and("content._class").in(readable);
+        } else if (type != null) {
+            criteria.and("content._class").is(type);
+        }
         var query = Query.query(criteria);
         query.fields().include("id", "name", "description", "version", "content._class", "createdAt", "updatedAt");
         // Read only metadata and the discriminator, without constructing incomplete content records.
@@ -44,19 +58,23 @@ public class ProjectFileService {
     }
 
     public ProjectFile get(String projectId, String id, SpringUserDetails user) {
-        access.requireProjectAccess(new ProjectId(projectId), user.getUserId());
-        return requireFile(new ProjectId(projectId), id);
+        var project = new ProjectId(projectId);
+        access.requireProjectAccess(project, user);
+        var file = requireFile(project, id);
+        requireReadable(file, user);
+        return file;
     }
 
     public ProjectFile create(String projectId, CreateFile request, SpringUserDetails user) {
         var project = new ProjectId(projectId);
-        return access.active(project, user.getUserId(), () -> {
+        return access.active(project, user, () -> {
+            requireWritable(request.content().kind(), user);
             String id = request.id().toString();
             String name = request.name().strip();
             String description = description(request.description());
             var existing = files.findById(id);
             if (existing.isPresent())
-                return repeatedCreate(project, existing.get(), name, description, request.content());
+                return repeatedCreate(project, existing.get(), name, description, request.content(), user);
             validateReferences(project, request.content());
             Instant now = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
             try {
@@ -64,7 +82,7 @@ public class ProjectFileService {
             } catch (DuplicateKeyException exception) {
                 var concurrent = files.findById(id);
                 if (concurrent.isPresent())
-                    return repeatedCreate(project, concurrent.get(), name, description, request.content());
+                    return repeatedCreate(project, concurrent.get(), name, description, request.content(), user);
                 throw nameConflict();
             }
         });
@@ -72,8 +90,10 @@ public class ProjectFileService {
 
     public ProjectFile update(String projectId, String id, UpdateFile request, SpringUserDetails user) {
         var project = new ProjectId(projectId);
-        return access.active(project, user.getUserId(), () -> {
+        return access.active(project, user, () -> {
             var existing = requireFile(project, id);
+            requireReadable(existing, user);
+            requireWritable(existing.content().kind(), user);
             String name = request.name().strip();
             String description = description(request.description());
             if (sameState(existing, name, description, request.content())) return existing;
@@ -127,11 +147,23 @@ public class ProjectFileService {
             ProjectFile existing,
             String name,
             String description,
-            FileContent content
+            FileContent content,
+            SpringUserDetails user
     ) {
         if (!project.equals(existing.projectId())) throw ProjectAccessService.notFound();
+        requireReadable(existing, user);
         if (existing.version() == 0 && sameState(existing, name, description, content)) return existing;
         throw new FileConflictException("file_already_exists", "This file ID already exists. Creation never overwrites a file.", Map.of("currentVersion", existing.version()));
+    }
+
+    private static void requireReadable(ProjectFile file, SpringUserDetails user) {
+        if (user instanceof ApiTokenPrincipal token && !token.has(READ_SCOPES.get(file.content().kind())))
+            throw ProjectAccessService.notFound();
+    }
+
+    private static void requireWritable(String kind, SpringUserDetails user) {
+        if (user instanceof ApiTokenPrincipal token && !token.has(WRITE_SCOPES.get(kind)))
+            throw new AuthRequestException(403, "forbidden", "The token does not allow writing this file type.");
     }
 
     private void validateReferences(ProjectId project, FileContent content) {

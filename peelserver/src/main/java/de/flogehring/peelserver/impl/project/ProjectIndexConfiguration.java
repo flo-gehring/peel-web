@@ -1,5 +1,6 @@
 package de.flogehring.peelserver.impl.project;
 
+import de.flogehring.peelserver.impl.auth.ApiTokenService;
 import de.flogehring.peelserver.impl.files.FileContent;
 import de.flogehring.peelserver.impl.files.ProjectFile;
 import de.flogehring.peelserver.impl.printjobs.PrintJobPersistence;
@@ -25,6 +26,7 @@ public class ProjectIndexConfiguration {
             mongo.indexOps(ProjectInvitationPersistence.class).createIndex(new Index().on("email", Sort.Direction.ASC).on("expiresAt", Sort.Direction.ASC));
             mongo.indexOps(ProjectPersistence.class).createIndex(new Index().on("persistenceData.ownerId", Sort.Direction.ASC));
             mongo.indexOps(ProjectPersistence.class).createIndex(new Index().on("persistenceData.members", Sort.Direction.ASC));
+            mongo.indexOps(ApiTokenService.COLLECTION).createIndex(new Index().on("userId", Sort.Direction.ASC).on("createdAt", Sort.Direction.DESC));
             for (Class<?> type : new Class<?>[]{ProjectFile.class, PrintJobPersistence.class}) {
                 mongo.indexOps(type).createIndex(new Index().on("projectId", Sort.Direction.ASC));
             }
