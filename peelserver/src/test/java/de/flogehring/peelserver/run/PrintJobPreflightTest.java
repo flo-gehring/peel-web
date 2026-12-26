@@ -48,7 +48,8 @@ class PrintJobPreflightTest {
         when(jobs.findById("job")).thenReturn(Optional.of(job));
         when(files.findById("doc")).thenReturn(Optional.of(file));
         when(references.resolve(file)).thenReturn(document);
-        when(access.active(any(), any(), any())).thenAnswer(call -> ((Supplier<?>) call.getArgument(2)).get());
+        when(access.active(any(), any(de.flogehring.peelserver.impl.users.SpringUserDetails.class), any()))
+                .thenAnswer(call -> ((Supplier<?>) call.getArgument(2)).get());
         var csv = new java.util.concurrent.atomic.AtomicReference<>("other\n1\n");
         doAnswer(call -> {
             Consumer<java.io.InputStream> consumer = call.getArgument(2);

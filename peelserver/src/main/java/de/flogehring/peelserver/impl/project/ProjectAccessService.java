@@ -1,6 +1,8 @@
 package de.flogehring.peelserver.impl.project;
 
 import de.flogehring.peelserver.api.error.ResourceNotFoundException;
+import de.flogehring.peelserver.impl.auth.ApiTokenPrincipal;
+import de.flogehring.peelserver.impl.users.SpringUserDetails;
 import de.flogehring.peelserver.impl.users.UserId;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -23,6 +25,11 @@ public class ProjectAccessService {
         if (projectId == null || projectId.id() == null || projectId.id().isBlank()) throw notFound();
         return projects.findAccessibleById(projectId.id(), userId)
                 .filter(project -> project.getState() != ProjectState.DELETING).orElseThrow(ProjectAccessService::notFound);
+    }
+
+    public ProjectPersistence requireProjectAccess(ProjectId projectId, SpringUserDetails user) {
+        requireTokenProject(projectId, user);
+        return requireProjectAccess(projectId, user.getUserId());
     }
 
     public List<ProjectId> accessibleProjectIds(UserId userId) {
@@ -49,6 +56,15 @@ public class ProjectAccessService {
             requireActive(requireProjectAccess(id, user));
             return action.get();
         });
+    }
+
+    public <T> T active(ProjectId id, SpringUserDetails user, Supplier<T> action) {
+        requireTokenProject(id, user);
+        return active(id, user.getUserId(), action);
+    }
+
+    private static void requireTokenProject(ProjectId id, SpringUserDetails user) {
+        if (user instanceof ApiTokenPrincipal token && !token.projectId().equals(id)) throw notFound();
     }
 
     public void requireActive(ProjectPersistence project) {

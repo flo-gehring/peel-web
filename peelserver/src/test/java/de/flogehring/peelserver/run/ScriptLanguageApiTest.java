@@ -32,7 +32,8 @@ class ScriptLanguageApiTest {
     final SpringUserDetails principal = new SpringUserDetails(new UserId("user"), new UserPersistenceData("user@example.test", "User"));
 
     @BeforeEach void setup() {
-        when(access.active(any(), any(), any())).thenAnswer(call -> ((Supplier<?>) call.getArgument(2)).get());
+        when(access.active(any(), any(de.flogehring.peelserver.impl.users.SpringUserDetails.class), any()))
+                .thenAnswer(call -> ((Supplier<?>) call.getArgument(2)).get());
         when(metrics.measure(anyString(), any())).thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
     }
     @Test void analyzesDraftsWithExternalNamesAndAllowsEmptySource() throws Exception {
@@ -43,7 +44,7 @@ class ScriptLanguageApiTest {
                 .andExpect(jsonPath("$.symbols[?(@.name=='amount')].origin").value("EXTERNAL"))
                 .andExpect(jsonPath("$.symbols[?(@.name=='amount')].kind").value("VARIABLE"))
                 .andExpect(jsonPath("$.occurrences[0].role").value("REFERENCE"));
-        verify(access).requireProjectAccess(new ProjectId("project"), principal.getUserId());
+        verify(access).requireProjectAccess(new ProjectId("project"), principal);
         mvc.perform(post("/api/scripts/analyze").with(user(principal)).with(csrf()).contentType("application/json")
                 .content("""
                         {"projectId":{"id":"project"},"script":"","expectedBindings":[]}
@@ -53,7 +54,7 @@ class ScriptLanguageApiTest {
         var body = "{\"projectId\":{\"id\":\"foreign\"},\"script\":\"\",\"expectedBindings\":[]}";
         mvc.perform(post("/api/scripts/analyze").with(csrf()).contentType("application/json").content(body))
                 .andExpect(status().isUnauthorized());
-        doThrow(ProjectAccessService.notFound()).when(access).requireProjectAccess(new ProjectId("foreign"), principal.getUserId());
+        doThrow(ProjectAccessService.notFound()).when(access).requireProjectAccess(new ProjectId("foreign"), principal);
         mvc.perform(post("/api/scripts/analyze").with(user(principal)).with(csrf()).contentType("application/json").content(body))
                 .andExpect(status().isNotFound());
     }
