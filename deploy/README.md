@@ -23,6 +23,8 @@ SPRING_MAIL_USERNAME=local
 SPRING_MAIL_PASSWORD=local
 ```
 
+Set `PEEL_GATE_USER` and `PEEL_GATE_PASSWORD_HASH` with a separate local test password as described under [Browser access](#browser-access).
+
 The local override builds the two application images and binds Caddy and Mailpit to loopback. The backend runs with the `prod` and `compose-local` profiles. The local profile permits plain SMTP to Mailpit when the public origin is HTTPS on `localhost`. Session cookies use the production security settings.
 
 ```sh
@@ -34,23 +36,35 @@ For HTTPS verification, create the `.deploy-local` directory and copy Caddy's lo
 
 ```sh
 docker compose --env-file .env.local -p peel-web-local -f compose.prod.yaml -f compose.local.yaml cp caddy:/data/caddy/pki/authorities/local/root.crt ./.deploy-local/caddy-root.crt
-curl --cacert ./.deploy-local/caddy-root.crt https://localhost/api/auth/csrf
+curl --cacert ./.deploy-local/caddy-root.crt -sS -D - -o /dev/null https://localhost/api/auth/csrf
+curl --cacert ./.deploy-local/caddy-root.crt --user '<Caddy username>' --fail -sS -o /dev/null https://localhost/api/auth/csrf
 ```
 
-On Windows use `curl.exe`. Open `https://localhost/login`, request a link for the test address and open it from `http://localhost:8025`. Use the same Compose flags with `down` to stop the local stack and retain its volumes. The local stack uses the same host ports and app subnet as production, so run it separately from the production stack.
+The first request should return `401` with a Basic challenge and no `Set-Cookie`. The second prompts for the Caddy password and should succeed. On Windows use `curl.exe` and replace `/dev/null` with `NUL`. Open `https://localhost/login`, enter the Caddy credentials, request a link for the test address and open it from `http://localhost:8025`. Use the same Compose flags with `down` to stop the local stack and retain its volumes. The local stack uses the same host ports and app subnet as production, so run it separately from the production stack.
+
+## Browser access
+
+Choose a dedicated Caddy username and password. Generate the bcrypt hash interactively with `caddy hash-password`. If Caddy is available only through Docker, use `docker run --rm -it caddy:2.11-alpine caddy hash-password`. Set `PEEL_GATE_USER` to the username and put the hash in `PEEL_GATE_PASSWORD_HASH` in single quotes in `.env.local` or `.env.prod` so Compose preserves the dollar signs. The password itself belongs in your password manager.
+
+Caddy challenges browser requests over HTTPS before serving the app or forwarding its session API. Peel then handles email-link sign-in and the session cookie. Peel logout ends that session. The browser may continue to reuse the Caddy credentials.
+
+Token clients keep the same base URL and send their existing Bearer token. Caddy forwards Bearer requests on the method and path pairs configured for token access. Peel verifies the token and its project permissions. When adding a token endpoint, update the Caddy allowlist alongside `ApiTokenSecurityConfig`. [Caddy Basic Auth](https://caddyserver.com/docs/caddyfile/directives/basic_auth)
 
 ## VPS
 
 1. Point the public DNS hostname at the server. This Compose file binds Caddy to IPv4 by default. Publish an AAAA record only after configuring and verifying IPv6 ingress. Allow inbound TCP 80 and 443 for Caddy.
-2. Copy `deploy/env.example` to `.env.prod`. Set the hostname without a scheme, verified mail sender, external SMTP credentials for STARTTLS, independent random passwords, and the two application image references from the registry (prefer digests).
+2. Copy `deploy/env.example` to `.env.prod`. Set the hostname without a scheme, verified mail sender, external SMTP credentials for STARTTLS, independent random passwords, the [Caddy username and hash](#browser-access), and the two application image references from the registry (prefer digests).
 3. Restrict `.env.prod` to the deployment operator (`chmod 600 .env.prod`). Compose passes these credentials to the relevant containers through their environment. Keep Docker access restricted and use `config --quiet` when validating so values are omitted from the output.
 4. Pull and start the production stack with the production file alone.
 
    ```sh
    docker compose --env-file .env.prod -f compose.prod.yaml config --quiet
    docker compose --env-file .env.prod -f compose.prod.yaml pull
+   docker compose --env-file .env.prod -f compose.prod.yaml run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile
    docker compose --env-file .env.prod -f compose.prod.yaml up -d --wait
    ```
+
+To activate the browser gate on an existing VPS or rotate its password, use the existing Compose project and overlay selection. Back up the current deployment configuration, set the new values in `.env.prod`, and validate the Compose and Caddy files with the commands above. Recreate only Caddy with `up -d --no-deps --force-recreate --wait caddy`. Use the [release checks](../docs/RELEASE_ABLAUF.md#4-neue-version-prüfen) after the brief interruption. To roll back, restore the saved Caddyfile, Compose file and environment, then recreate Caddy again.
 
 MongoDB, SeaweedFS and the backend have no host ports. Caddy serves the Vue app and forwards `/api` to the backend, which trusts forwarded client IPs only from Caddy's fixed address. If you change the app subnet, update the Caddy address and the backend's proxy regex together.
 

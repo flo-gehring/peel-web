@@ -16,8 +16,8 @@ for (const file of readdirSync(root, { recursive: true }).filter(x => x.endsWith
   for (const [, href] of html.matchAll(/<a\b[^>]*?href="([^"]+)"/g)) {
     const url = new URL(href, 'https://peel.invalid/hilfe/' + file.replaceAll('\\', '/'))
     if (url.origin !== 'https://peel.invalid') continue
-    // The global project link opens the Web app outside the handbook.
-    if (href === '/') continue
+    // These links open the Web app outside the handbook.
+    if (href === '/' || href === '/integrations') continue
     if (!url.pathname.startsWith('/hilfe/')) throw Error('Ungültiger Hilfepfad ' + href)
     check(decodeURI(url.pathname.slice('/hilfe/'.length) + url.hash))
   }

@@ -21,6 +21,7 @@ Compose verwaltet die Daten in benannten Docker-Volumes. Dazu gehören die Anwen
 | Variable | Verwendung |
 | --- | --- |
 | `PEEL_HOST` | Öffentlicher DNS-Hostname ohne `https://`. |
+| `PEEL_GATE_USER`, `PEEL_GATE_PASSWORD_HASH` | Caddy-Benutzername und bcrypt-Hash für den Browserzugang. [Browserzugang einrichten](README.md#browser-access) |
 | `PEEL_CADDY_IMAGE`, `PEEL_BACKEND_IMAGE` | Referenzen für die ausgelieferten Images. Backend und Worker nutzen dasselbe Image. |
 | `PEEL_MONGO_ADMIN_PASSWORD`, `PEEL_MONGO_APP_PASSWORD`, `PEEL_OBJECT_PASSWORD` | Drei getrennte, zufällige Hex-Passwörter für MongoDB und den Objektspeicher. |
 | `PEEL_MAIL_FROM` | Vom Relay zugelassene Absenderadresse für Peel und Grafana. |

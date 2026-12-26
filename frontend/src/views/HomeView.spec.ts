@@ -3,13 +3,16 @@ import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { api } from '@/adapter/client'
+import { useAuthStore } from '@/stores/auth'
 import HomeView from './HomeView.vue'
 import { useTutorialStore } from '@/stores/tutorial'
+import type { components } from '@/types/api'
 
-vi.mock('@/adapter/client', () => ({ api: { GET: vi.fn(), POST: vi.fn() } }))
+vi.mock('@/adapter/client', () => ({ api: { GET: vi.fn(), POST: vi.fn(), PUT: vi.fn() } }))
 
 const client = vi.mocked(api)
 let wrapper: VueWrapper
+let tutorialState: components['schemas']['TutorialState']
 
 async function openHome() {
   const router = createRouter({
@@ -30,28 +33,78 @@ async function openHome() {
 
 beforeEach(() => {
   setActivePinia(createPinia())
+  useAuthStore().userId = 'alice'
   vi.resetAllMocks()
-  client.GET.mockResolvedValue({
-    data: [{ name: 'Invoices', projectIdApi: { id: 'invoices' } }],
-  } as never)
+  tutorialState = { status: 'NOT_STARTED' }
+  client.GET.mockImplementation(async (path) =>
+    ({
+      data:
+        path === '/api/me/tutorial'
+          ? tutorialState
+          : [{ name: 'Invoices', projectIdApi: { id: 'invoices' }, state: 'ACTIVE' }],
+    }) as never,
+  )
 })
-afterEach(() => wrapper?.unmount())
+afterEach(() => {
+  wrapper?.unmount()
+  localStorage.clear()
+})
 
 describe('Project start page', () => {
-  it('only replaces tutorial progress after successfully creating a new project', async () => {
+  it('only starts the tutorial after successfully creating the practice project', async () => {
     const tutorial = useTutorialStore()
-    tutorial.begin('previous')
     const router = await openHome()
     await wrapper.get('.tutorial-entry button').trigger('click')
-    client.POST.mockRejectedValueOnce(new Error('Offline'))
+    client.PUT.mockRejectedValueOnce(new Error('Offline'))
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(tutorial.progress?.project).toBe('previous')
-    client.POST.mockResolvedValueOnce({ data: { projectIdApi: { id: 'practice' } } } as never)
+    expect(tutorial.progress).toBeUndefined()
+    expect(tutorial.state?.status).toBe('NOT_STARTED')
+    client.PUT.mockResolvedValueOnce({
+      data: { status: 'IN_PROGRESS', projectId: 'practice' },
+    } as never)
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(tutorial.progress?.project).toBe('practice')
     expect(router.currentRoute.value.fullPath).toBe('/projects/practice')
+    expect(client.PUT).toHaveBeenLastCalledWith('/api/me/tutorial/start', {
+      body: { name: 'My first interest statement' },
+    })
+    expect(client.POST).not.toHaveBeenCalled()
+  })
+
+  it('only offers to continue in the tutorial project when the account has started', async () => {
+    tutorialState = { status: 'IN_PROGRESS', projectId: 'invoices' }
+    const router = await openHome()
+    const action = wrapper.get('.tutorial-entry button')
+    expect(action.text()).toContain('Continue in “Invoices”')
+    expect(wrapper.text()).not.toContain('Start tutorial')
+    await action.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/projects/invoices')
+  })
+
+  it('hides the tutorial when its project has been deleted', async () => {
+    tutorialState = { status: 'IN_PROGRESS', projectId: 'practice' }
+    await openHome()
+    expect(wrapper.find('.tutorial-entry').exists()).toBe(false)
+    expect(wrapper.get('.project-row').text()).toContain('Invoices')
+  })
+
+  it('hides the completed tutorial even when its project still exists', async () => {
+    tutorialState = { status: 'COMPLETED', projectId: 'invoices' }
+    await openHome()
+    expect(wrapper.find('.tutorial-entry').exists()).toBe(false)
+  })
+
+  it('keeps Start hidden until the account status can be loaded', async () => {
+    client.GET.mockRejectedValueOnce(new Error('Offline'))
+    await openHome()
+    expect(wrapper.text()).not.toContain('Start tutorial')
+    expect(wrapper.get('[role="alert"]').text()).toContain('Could not load the tutorial status')
+    await wrapper.get('.tutorial-entry button').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.tutorial-entry button').text()).toBe('Start tutorial')
   })
 
   it('opens creation inline, focuses the name, and cancels back to the project list', async () => {

@@ -24,7 +24,9 @@ Invoke-RestMethod "$env:PEEL_BASE_URL/api/projects/$projectId/files" -Headers $p
 
 Für einen lokalen Test kannst du die `content.source` eines gelesenen Skripts als `.peel`-Datei speichern und mit `peel analyze` oder `peel run` prüfen. Verwende beim anschließenden Aktualisieren die gelesene `version` als `expectedVersion`. Bei einem Konflikt liefert die API `409`.
 
-Die Bearer-API prüft auf jedem Zugriff, ob das Token gültig ist und der Nutzer weiterhin Zugriff auf das Projekt hat. Abgelaufene oder widerrufene Tokens liefern `401`. Fehlende Rechte für eine Aktion liefern `403`. Fremde Projekt-IDs und nicht lesbare Dateien liefern `404`. Die Dateiliste enthält ausschließlich lesbare Typen.
+Die Bearer-API prüft auf jedem Zugriff, ob das Token gültig ist und der Nutzer weiterhin Zugriff auf das Projekt hat. Abgelaufene oder widerrufene Tokens sowie Tokens ohne Projektzugriff liefern `401`. Das gilt ab Beginn der Projektlöschung auch für projektunabhängige Bearer-Endpunkte. In der Tokenübersicht bleiben die Einträge mit dem Grund der Sperre sichtbar. Fehlende Rechte für eine Aktion liefern `403`. Fremde Projekt-IDs und nicht lesbare Dateien liefern `404`. Die Dateiliste enthält ausschließlich lesbare Typen.
+
+Archivierte Projekte lassen sich mit einem gültigen Token und den passenden Rechten lesen. Statische Skriptanalyse und Downloads bleiben möglich. Dateiänderungen, Ausführungen, Vorschauen sowie neue Druckaufträge, Uploads und Starts liefern `409`. Nach dem Wiederherstellen des Projekts gelten die ursprünglichen Tokenrechte wieder, solange das Token gültig ist.
 
 ## Verwaltung und Speicherung
 

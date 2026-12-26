@@ -9,13 +9,20 @@ import { useDocumentDraftStore } from '@/stores/documentDrafts'
 import { useDocumentPreviewStore } from '@/stores/documentPreview'
 import { useRunBindingsStore } from '@/stores/runBindings'
 import { useRunOutputStore } from '@/stores/runOutput'
+import { useAuthStore } from '@/stores/auth'
 
 const props = defineProps<{ projectId: string }>()
+const auth = useAuthStore()
 const tutorial = useTutorialStore()
 const progress = computed(() =>
-  tutorial.progress?.project === props.projectId && !tutorial.progress.finished
-    ? tutorial.progress
-    : undefined,
+  tutorial.progress?.project === props.projectId ? tutorial.progress : undefined,
+)
+watch(
+  () => auth.userId,
+  (userId) => {
+    if (userId && !tutorial.state) void tutorial.load().catch(() => undefined)
+  },
+  { immediate: true },
 )
 const files = useProjectFileStore()
 const drafts = useEditorDraftStore()
@@ -26,6 +33,8 @@ const previews = useDocumentPreviewStore()
 const wrong = ref(false)
 const loading = ref(false)
 const failed = ref(false)
+const completing = ref(false)
+const completionFailed = ref(false)
 const kinds = ['script', 'document'] as const
 const candidates = computed(() => {
   const local = Object.values(files.loaded).filter((file) => file.projectId?.id === props.projectId)
@@ -248,6 +257,18 @@ const steps = [
 const activeIndex = computed(() => checks.value.findIndex((done) => !done))
 const step = computed(() => steps[activeIndex.value] ?? 'tutorialDone')
 const count = computed(() => checks.value.filter(Boolean).length)
+
+async function complete() {
+  completing.value = true
+  completionFailed.value = false
+  try {
+    await tutorial.complete(props.projectId)
+  } catch {
+    completionFailed.value = true
+  } finally {
+    completing.value = false
+  }
+}
 </script>
 
 <template>
@@ -310,7 +331,10 @@ const count = computed(() => checks.value.filter(Boolean).length)
           <span v-if="wrong" role="status">{{ t('tutorialHint') }}</span>
         </template>
         <template v-else-if="step === 'tutorialDone'">
-          <button class="finish" @click="progress.finished = true">{{ t('tutorialFinish') }}</button>
+          <button class="finish" :disabled="completing" @click="complete">
+            {{ t('tutorialFinish') }}
+          </button>
+          <span v-if="completionFailed" role="alert">{{ t('tutorialCompleteFailed') }}</span>
           <a href="/jahreszins.csv" download>{{ t('tutorialCsv') }}</a>
         </template>
         <template v-else>

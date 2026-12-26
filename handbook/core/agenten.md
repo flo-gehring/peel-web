@@ -42,9 +42,37 @@ endpreis(100, True);
 
 Der erwartete numerische Wert ist **90**. Ersetze `True` durch `False`, um den zweiten Zweig mit dem erwarteten Wert **100** zu testen.
 
-## Analyse und Test in Peel Web
+## REST-API in Peel Web
 
-1. Übernimm die erwarteten Eingaben aus der Datei. `expectedBindings` enthält Namen und Beschreibungen. `bindings` enthält die konkreten Werte als JSON-Objekt. Jeder deklarierte Name braucht beim Ausführen einen Eintrag.
-2. Rufe in einer authentifizierten Integration `POST /api/scripts/analyze` mit `projectId: { id }`, `script` und `expectedBindings` auf. Lies die Diagnosecodes und Quellbereiche. Die Bereiche verwenden UTF-16-Offsets ab 0 mit exklusivem Ende. Die Analyse führt das Skript nicht aus.
-3. Rufe für den Test `PUT /api/scripts/run` mit demselben Projekt, Skript und Eingabevertrag sowie den konkreten `bindings` auf. Alternativ nutze im Editor die [Skriptausführung](../web/skripte). Vergleiche Ergebnis und [Trace](./trace) mit den Erwartungswerten.
-4. Wenn der Auftrag das Speichern umfasst, verwende beim Aktualisieren die Version des gelesenen Dateistands als `expectedVersion`. Bei `409` lies den Konflikt und prüfe den aktuellen Stand, bevor du Änderungen erneut zusammenführst.
+Sende bei jedem Aufruf `Authorization: Bearer <Token>`. Das [persönliche API-Token](../web/integrationen) gilt für ein Projekt. Die folgenden Pfade sind relativ zur Basis-URL deiner Peel-Web-Instanz.
+
+| Aufgabe | Endpunkt | Tokenrecht |
+| --- | --- | --- |
+| Projekt-ID ermitteln | `GET /api/projects/list` | Gültiges Token |
+| Projektdateien auflisten und lesen | `GET /api/projects/{projectId}/files` und `GET /api/projects/{projectId}/files/{fileId}` | Lesen für den Dateityp |
+| Projektdateien anlegen und aktualisieren | `POST /api/projects/{projectId}/files` und `PUT /api/projects/{projectId}/files/{fileId}` | Schreiben für den Dateityp |
+| Skript statisch analysieren | `POST /api/scripts/analyze` | Skripte → Lesen |
+| Skript ad hoc ausführen | `PUT /api/scripts/run` | Skripte → Ausführen |
+| Benannte Blöcke eines gespeicherten Skripts lesen | `GET /api/projects/{projectId}/files/{fileId}/blocks` | Skripte → Lesen |
+| PDF-Vorschau rendern | `POST /api/documents/preview` oder `POST /api/documents/preview-stored/{id}` für eine gespeicherte Vorlage | Dokumente → Vorschau rendern |
+| Standard-Render-Konfiguration lesen | `GET /api/render-config/default` | Render-Konfigurationen → Lesen |
+| Druckaufträge auflisten | `GET /api/projects/{projectId}/print-jobs` | Druckaufträge → Lesen |
+
+Beim Aktualisieren einer Datei übergib die gelesene `version` als `expectedVersion`. Prüfe bei `409` den aktuellen Stand, bevor du Änderungen zusammenführst.
+
+### Skript ad hoc testen
+
+Sende den Quelltext als JSON-String an `PUT /api/scripts/run`. Der Aufruf braucht weder eine gespeicherte Skriptdatei noch Schreibrechte.
+
+```json
+{
+  "projectId": { "id": "<Projekt-ID>" },
+  "script": "1 + 2;",
+  "expectedBindings": [],
+  "bindings": {}
+}
+```
+
+Der erwartete numerische Wert ist **3**. Vergleiche `result` und den [Trace](./trace) mit deiner Erwartung. Bei einem Skript mit Eingaben enthält `expectedBindings` deren Namen und Beschreibungen. Gib in `bindings` für jeden deklarierten Namen einen konkreten Testwert an.
+
+Für die statische Prüfung sende `projectId`, `script` und `expectedBindings` an `POST /api/scripts/analyze`. Die Diagnosebereiche verwenden UTF-16-Offsets ab 0 mit exklusivem Ende.

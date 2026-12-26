@@ -14,6 +14,8 @@ services:
     image: ${PEEL_CADDY_IMAGE:?Set the Caddy frontend image}
     environment:
       PEEL_HOST: ${PEEL_HOST:?Set the public hostname}
+      PEEL_GATE_USER: ${PEEL_GATE_USER:?Set the Caddy username}
+      PEEL_GATE_PASSWORD_HASH: ${PEEL_GATE_PASSWORD_HASH:?Set the Caddy password hash}
     ports:
       - '${PEEL_BIND_ADDRESS:-0.0.0.0}:80:80'
       - '${PEEL_BIND_ADDRESS:-0.0.0.0}:443:443'

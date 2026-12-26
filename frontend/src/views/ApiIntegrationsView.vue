@@ -50,6 +50,9 @@ const statusLabels: Record<Token['status'], MessageKey> = {
   ACTIVE: 'apiTokenActive',
   EXPIRED: 'apiTokenExpired',
   REVOKED: 'apiTokenRevoked',
+  PROJECT_DELETING: 'apiTokenProjectDeleting',
+  PROJECT_DELETED: 'apiTokenProjectDeleted',
+  PROJECT_ACCESS_REVOKED: 'apiTokenProjectAccessRevoked',
 }
 const auth = useAuthStore()
 const projects = ref<Project[]>([])
@@ -57,18 +60,45 @@ const tokens = ref<Token[]>([])
 const name = ref('')
 const projectId = ref('')
 const expiresInDays = ref(30)
-const scopes = ref<Scope[]>(['SCRIPTS_READ'])
+const scopes = ref<Scope[]>(
+  groups
+    .filter((group) => group.title !== 'printJobs')
+    .flatMap((group) => group.options.map(({ scope }) => scope)),
+)
 const loading = ref(true)
 const saving = ref(false)
 const revoking = ref<string | null>(null)
 const error = ref<MessageKey | null>(null)
 const issued = ref<IssuedToken | null>(null)
+const secretDialog = ref<HTMLDialogElement | null>(null)
 const copied = ref(false)
+const copyFailed = ref(false)
 const labels = new Map(
   groups.flatMap((group) =>
     group.options.map(({ scope, label }) => [scope, [group.title, label]] as const),
   ),
 )
+const projectNames = computed(() => {
+  const names = new Map<string, string>()
+  for (const project of projects.value) {
+    if (project.projectIdApi?.id) {
+      names.set(project.projectIdApi.id, project.name || project.projectIdApi.id)
+    }
+  }
+  return names
+})
+const tokenGroups = computed(() => {
+  const current: Token[] = []
+  const blocked: Token[] = []
+  for (const token of tokens.value) {
+    if (token.status === 'ACTIVE' || token.status === 'EXPIRED') current.push(token)
+    else blocked.push(token)
+  }
+  return [
+    { section: 'current', tokens: current },
+    { section: 'blocked', tokens: blocked },
+  ] as const
+})
 const canCreate = computed(
   () =>
     !!name.value.trim() &&
@@ -86,6 +116,14 @@ watch(
   },
 )
 
+watch(
+  issued,
+  (token) => {
+    if (token) secretDialog.value?.showModal()
+  },
+  { flush: 'post' },
+)
+
 function setScope(scope: Scope, checked: boolean) {
   const updated = new Set(scopes.value)
   if (checked) updated.add(scope)
@@ -99,12 +137,10 @@ function setScope(scope: Scope, checked: boolean) {
 }
 
 function dismissSecret() {
+  secretDialog.value?.close()
   issued.value = null
   copied.value = false
-}
-
-function projectName(id: string) {
-  return projects.value.find((project) => project.projectIdApi?.id === id)?.name ?? id
+  copyFailed.value = false
 }
 
 function scopeLabel(scope: Scope) {
@@ -156,12 +192,17 @@ async function create() {
 }
 
 async function copySecret() {
-  if (!issued.value) return
+  const token = issued.value
+  if (!token) return
+  copyFailed.value = false
   try {
-    await navigator.clipboard.writeText(issued.value.token)
-    copied.value = true
+    await navigator.clipboard.writeText(token.token)
+    if (issued.value === token) copied.value = true
   } catch {
-    error.value = 'apiTokenCopyError'
+    if (issued.value === token) {
+      copied.value = false
+      copyFailed.value = true
+    }
   }
 }
 
@@ -198,9 +239,16 @@ onMounted(load)
       {{ t('tryAgain') }}
     </button>
     <template v-else>
-      <section v-if="issued" class="token-secret" aria-labelledby="issued-token">
+      <dialog
+        v-if="issued"
+        ref="secretDialog"
+        class="token-secret"
+        aria-labelledby="issued-token"
+        aria-describedby="issued-token-hint"
+        @cancel.prevent="dismissSecret"
+      >
         <h2 id="issued-token">{{ t('apiTokenIssued') }}</h2>
-        <p>{{ t('apiTokenSecretHint') }}</p>
+        <p id="issued-token-hint">{{ t('apiTokenSecretHint') }}</p>
         <input
           :value="issued.token"
           :aria-label="t('apiTokenIssued')"
@@ -210,11 +258,12 @@ onMounted(load)
           @focus="($event.target as HTMLInputElement).select()"
         />
         <div class="token-actions">
-          <button type="button" @click="copySecret">{{ t('apiTokenCopy') }}</button>
+          <button type="button" autofocus @click="copySecret">{{ t('apiTokenCopy') }}</button>
           <button type="button" @click="dismissSecret">{{ t('apiTokenDismiss') }}</button>
           <span v-if="copied" role="status">{{ t('apiTokenCopied') }}</span>
         </div>
-      </section>
+        <p v-if="copyFailed" role="alert">{{ t('apiTokenCopyError') }}</p>
+      </dialog>
       <section aria-labelledby="create-token">
         <h2 id="create-token">{{ t('apiTokenCreate') }}</h2>
         <p v-if="projects.length === 0">{{ t('apiTokenNoProjects') }}</p>
@@ -259,26 +308,72 @@ onMounted(load)
       <section aria-labelledby="existing-tokens">
         <h2 id="existing-tokens">{{ t('apiTokenList') }}</h2>
         <p v-if="tokens.length === 0">{{ t('apiTokenEmpty') }}</p>
-        <ul v-else class="token-list">
-          <li v-for="token in tokens" :key="token.id">
-            <div>
-              <strong>{{ token.name }}</strong>
-              <p>
-                {{ projectName(token.projectId) }} · {{ t(statusLabels[token.status]) }} ·
-                {{ t('apiTokenExpires', { when: formatDateTime(token.expiresAt) }) }}
-              </p>
-              <p>{{ token.scopes.map(scopeLabel).join(', ') }}</p>
-            </div>
-            <button
-              v-if="token.status === 'ACTIVE'"
-              type="button"
-              :disabled="!!revoking"
-              @click="revoke(token)"
-            >
-              {{ t('apiTokenRevoke') }}
-            </button>
-          </li>
-        </ul>
+        <template v-for="group in tokenGroups" :key="group.section">
+          <component
+            :is="group.section === 'blocked' ? 'details' : 'div'"
+            v-if="group.tokens.length"
+            :class="{ 'blocked-tokens': group.section === 'blocked' }"
+          >
+            <summary v-if="group.section === 'blocked'">
+              {{ t('apiTokenBlockedList') }} ({{ group.tokens.length }})
+            </summary>
+            <ul class="token-list">
+              <li v-for="token in group.tokens" :key="token.id" class="token-card">
+                <div class="token-card-header">
+                  <strong>{{ token.name }}</strong>
+                  <button
+                    v-if="token.status === 'ACTIVE' || token.status === 'PROJECT_ACCESS_REVOKED'"
+                    type="button"
+                    :disabled="!!revoking"
+                    @click="revoke(token)"
+                  >
+                    {{ t('apiTokenRevoke') }}
+                  </button>
+                </div>
+                <dl class="token-metadata">
+                  <div>
+                    <dt>{{ t('apiTokenStatus') }}</dt>
+                    <dd>
+                      <span
+                        class="status-badge"
+                        :class="`status-${token.status.toLowerCase().replaceAll('_', '-')}`"
+                      >
+                        {{ t(statusLabels[token.status]) }}
+                      </span>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>{{ t('project') }}</dt>
+                    <dd>
+                      <RouterLink
+                        v-if="
+                          !token.status.startsWith('PROJECT_') && projectNames.has(token.projectId)
+                        "
+                        :to="{ name: 'project', params: { projectId: token.projectId } }"
+                      >
+                        {{ projectNames.get(token.projectId) }}
+                      </RouterLink>
+                      <span v-else>{{ token.projectId }}</span>
+                      <span v-if="token.projectArchived" class="project-archived">
+                        {{ t('apiTokenProjectArchived') }}
+                      </span>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>{{ t('expires') }}</dt>
+                    <dd>
+                      <time :datetime="token.expiresAt">{{ formatDateTime(token.expiresAt) }}</time>
+                    </dd>
+                  </div>
+                  <div class="token-permissions">
+                    <dt>{{ t('apiTokenPermissions') }}</dt>
+                    <dd>{{ token.scopes.map(scopeLabel).join(', ') }}</dd>
+                  </div>
+                </dl>
+              </li>
+            </ul>
+          </component>
+        </template>
       </section>
     </template>
   </main>
@@ -324,9 +419,23 @@ onMounted(load)
   margin-block: 0.3rem;
 }
 .token-secret {
+  position: fixed;
+  inset: 50dvh auto auto 50dvw;
+  margin: 0;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  width: min(32rem, calc(100dvw - 2rem));
+  height: fit-content;
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
   padding: 1rem;
   border: 1px solid currentColor;
   border-radius: 0.4rem;
+  background: var(--peel-surface);
+  color: var(--peel-text);
+}
+.token-secret::backdrop {
+  background: rgba(0, 0, 0, 0.65);
 }
 .token-secret input {
   width: 100%;
@@ -341,18 +450,84 @@ onMounted(load)
   margin-top: 0.75rem;
 }
 .token-list {
+  display: grid;
+  gap: 0.75rem;
   padding: 0;
+  margin: 0;
   list-style: none;
 }
-.token-list li {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 1rem;
-  padding-block: 0.8rem;
+.token-card,
+.blocked-tokens {
+  border: 1px solid var(--peel-border);
+  border-radius: 0.5rem;
+  padding: 0.9rem 1rem;
 }
-.token-list p {
-  margin: 0.25rem 0;
+.token-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.6rem;
   overflow-wrap: anywhere;
+}
+.token-metadata {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.75rem 1rem;
+  margin: 0.75rem 0 0;
+}
+.token-metadata dt {
+  margin-bottom: 0.25rem;
+  font-size: 0.875rem;
+  color: var(--peel-muted);
+}
+.token-metadata dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.token-permissions {
+  grid-column: 1 / -1;
+}
+.status-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border: 1px solid;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.status-active {
+  border-color: #4f9d67;
+  color: #9ee3b1;
+  background: #9ee3b10d;
+}
+.status-expired {
+  border-color: #b5894c;
+  color: #e7b76b;
+  background: #e7b76b0d;
+}
+.status-revoked,
+.status-project-deleting,
+.status-project-deleted,
+.status-project-access-revoked {
+  border-color: #c97777;
+  color: var(--peel-error);
+  background: #ffaca00d;
+}
+.project-archived {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  color: #e7b76b;
+}
+.blocked-tokens {
+  margin-top: 1rem;
+}
+.blocked-tokens summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.blocked-tokens[open] .token-list {
+  margin-top: 0.75rem;
 }
 </style>

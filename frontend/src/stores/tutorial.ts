@@ -1,6 +1,11 @@
 import { defineStore } from 'pinia'
 import { ref, watch } from 'vue'
+import { api } from '@/adapter/client'
+import { t } from '@/i18n'
+import type { components } from '@/types/api'
 import { useAuthStore } from './auth'
+
+type TutorialState = components['schemas']['TutorialState']
 
 type Progress = {
   project: string
@@ -12,34 +17,25 @@ type Progress = {
   runs: number[]
   previews: number[]
   answered: boolean
-  finished?: boolean
 }
 
 export const useTutorialStore = defineStore('tutorial', () => {
   const auth = useAuthStore()
+  const state = ref<TutorialState>()
   const progress = ref<Progress>()
   const temporary = ref(false)
   const key = () => 'peel.jahreszins.v1.' + auth.userId
+  let accountVersion = 0
 
   watch(
     () => auth.userId,
-    (user) => {
+    () => {
+      accountVersion++
+      state.value = undefined
       progress.value = undefined
       temporary.value = false
-      if (!user) return
-      try {
-        const saved = JSON.parse(localStorage.getItem(key()) ?? 'null')
-        if (
-          typeof saved?.project === 'string' &&
-          Array.isArray(saved.runs) &&
-          Array.isArray(saved.previews)
-        )
-          progress.value = saved
-      } catch {
-        temporary.value = true
-      }
     },
-    { immediate: true, flush: 'sync' },
+    { flush: 'sync' },
   )
 
   watch(
@@ -52,16 +48,59 @@ export const useTutorialStore = defineStore('tutorial', () => {
         temporary.value = true
       }
     },
-    { deep: true },
+    { deep: true, flush: 'sync' },
   )
 
-  function begin(project: string) {
+  function applyState(value: TutorialState, version: number) {
+    if (version !== accountVersion) throw new Error(t('tutorialStatusUnavailable'))
+    if (state.value?.status === 'COMPLETED') return state.value
+    if (state.value?.status === 'IN_PROGRESS' && value.status === 'NOT_STARTED') return state.value
+    state.value = value
+    const project = value.projectId
+    if (value.status !== 'IN_PROGRESS' || !project) {
+      progress.value = undefined
+      return value
+    }
+    if (progress.value?.project === project) return value
+    try {
+      const saved = JSON.parse(localStorage.getItem(key()) ?? 'null')
+      if (saved?.project === project && Array.isArray(saved.runs) && Array.isArray(saved.previews)) {
+        progress.value = saved
+        return value
+      }
+    } catch {
+      temporary.value = true
+    }
     progress.value = { project, paused: false, runs: [], previews: [], answered: false }
+    return value
+  }
+
+  async function load() {
+    const version = accountVersion
+    const { data, error } = await api.GET('/api/me/tutorial')
+    if (error || !data) throw new Error(t('tutorialStatusUnavailable'))
+    return applyState(data, version)
+  }
+
+  async function start(name: string) {
+    const version = accountVersion
+    const { data, error } = await api.PUT('/api/me/tutorial/start', { body: { name } })
+    if (error || !data) throw new Error(t('tutorialStatusUnavailable'))
+    return applyState(data, version)
+  }
+
+  async function complete(projectId: string) {
+    const version = accountVersion
+    const { data, error } = await api.PUT('/api/me/tutorial/{projectId}/complete', {
+      params: { path: { projectId } },
+    })
+    if (error || !data) throw new Error(t('tutorialCompleteFailed'))
+    return applyState(data, version)
   }
   function resume() {
     if (progress.value) progress.value.paused = false
   }
-  return { progress, temporary, begin, resume }
+  return { state, progress, temporary, load, start, complete, resume }
 })
 
 export function exampleRate(bindings: Record<string, unknown>) {

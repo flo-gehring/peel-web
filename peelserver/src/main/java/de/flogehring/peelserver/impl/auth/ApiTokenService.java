@@ -7,7 +7,11 @@ import de.flogehring.peelserver.api.data.auth.ApiTokenData.Scope;
 import de.flogehring.peelserver.api.data.auth.ApiTokenData.Status;
 import de.flogehring.peelserver.impl.project.ProjectAccessService;
 import de.flogehring.peelserver.impl.project.ProjectId;
+import de.flogehring.peelserver.impl.project.ProjectPersistence;
+import de.flogehring.peelserver.impl.project.ProjectRepository;
+import de.flogehring.peelserver.impl.project.ProjectState;
 import de.flogehring.peelserver.impl.users.SpringUserDetails;
+import de.flogehring.peelserver.impl.users.UserId;
 import de.flogehring.peelserver.impl.users.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.annotation.Id;
@@ -31,7 +35,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -43,10 +49,11 @@ public class ApiTokenService {
 
     private final MongoTemplate mongo;
     private final ProjectAccessService projects;
+    private final ProjectRepository projectRepository;
     private final UserRepository users;
 
     public CreatedApiToken create(CreateApiToken request, SpringUserDetails user) {
-        projects.requireProjectAccess(new ProjectId(request.projectId()), user.getUserId());
+        var project = projects.requireProjectAccess(new ProjectId(request.projectId()), user.getUserId());
         var scopes = normalizeScopes(request.scopes());
         var now = Instant.now().truncatedTo(ChronoUnit.MILLIS);
         var id = UUID.randomUUID().toString();
@@ -57,14 +64,19 @@ public class ApiTokenService {
                 scopes, digest(secret), now, now.plus(request.expiresInDays() == null ? 30 : request.expiresInDays(),
                 ChronoUnit.DAYS), null);
         mongo.insert(token);
-        return new CreatedApiToken(token.summary(now), PREFIX + id + "." + secret);
+        return new CreatedApiToken(summary(token, now, project, user.getUserId()), PREFIX + id + "." + secret);
     }
 
     public List<ApiTokenSummary> list(SpringUserDetails user) {
         var now = Instant.now();
         var query = Query.query(Criteria.where("userId").is(user.getUserId().id()))
                 .with(Sort.by(Sort.Direction.DESC, "createdAt"));
-        return mongo.find(query, StoredApiToken.class).stream().map(token -> token.summary(now)).toList();
+        var tokens = mongo.find(query, StoredApiToken.class);
+        if (tokens.isEmpty()) return List.of();
+        var projectIds = tokens.stream().map(StoredApiToken::projectId).distinct().toList();
+        var byId = projectRepository.findAllById(projectIds).stream()
+                .collect(Collectors.toMap(ProjectPersistence::getId, Function.identity()));
+        return tokens.stream().map(token -> summary(token, now, byId.get(token.projectId()), user.getUserId())).toList();
     }
 
     public void revoke(String id, SpringUserDetails user) {
@@ -85,8 +97,28 @@ public class ApiTokenService {
                 || !MessageDigest.isEqual(token.secretDigest(), digest(matcher.group(2)))) {
             return Optional.empty();
         }
+        var userId = new UserId(token.userId());
+        // Check before creating a principal because some Bearer routes serve project-independent defaults.
+        if (projectRepository.findAccessibleById(token.projectId(), userId)
+                .filter(project -> project.getState() != ProjectState.DELETING).isEmpty()) return Optional.empty();
         return users.findById(token.userId()).map(user ->
                 new ApiTokenPrincipal(user, token.id(), token.projectId(), token.scopes()));
+    }
+
+    private ApiTokenSummary summary(StoredApiToken token, Instant now, ProjectPersistence project, UserId userId) {
+        Status status = token.status(now);
+        boolean archived = false;
+        if (project == null) {
+            status = Status.PROJECT_DELETED;
+        } else if (!projects.isOwner(project, userId) && !project.getPersistenceData().members().contains(userId)) {
+            if (status == Status.ACTIVE) status = Status.PROJECT_ACCESS_REVOKED;
+        } else if (project.getState() == ProjectState.DELETING) {
+            status = Status.PROJECT_DELETING;
+        } else {
+            archived = project.getState() == ProjectState.ARCHIVED;
+        }
+        return new ApiTokenSummary(token.id(), token.name(), token.projectId(), token.scopes(), token.createdAt(),
+                token.expiresAt(), status, archived);
     }
 
     private static Set<Scope> normalizeScopes(Set<Scope> requested) {
@@ -113,10 +145,6 @@ public class ApiTokenService {
         Status status(Instant now) {
             if (revokedAt != null) return Status.REVOKED;
             return expiresAt.isAfter(now) ? Status.ACTIVE : Status.EXPIRED;
-        }
-
-        ApiTokenSummary summary(Instant now) {
-            return new ApiTokenSummary(id, name, projectId, scopes, createdAt, expiresAt, status(now));
         }
     }
 }

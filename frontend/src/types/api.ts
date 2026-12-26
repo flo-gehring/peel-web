@@ -172,6 +172,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/tutorial/{projectId}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["completeTutorial"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/tutorial/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["startTutorial"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/scripts/analyze": {
         parameters: {
             query?: never;
@@ -577,6 +609,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/tutorial": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getTutorial"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/invitations/{token}": {
         parameters: {
             query?: never;
@@ -820,6 +868,14 @@ export interface components {
         AdminRequest: {
             admin?: boolean;
         };
+        TutorialState: {
+            /** @enum {string} */
+            status: "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED";
+            projectId?: string;
+        };
+        StartTutorial: {
+            name: string;
+        };
         AnalyzeRequest: {
             projectId: components["schemas"]["ProjectIdApi"];
             script: string;
@@ -924,7 +980,7 @@ export interface components {
             expiresInDays?: number;
         };
         /** @enum {string} */
-        ApiTokenStatus: "ACTIVE" | "EXPIRED" | "REVOKED";
+        ApiTokenStatus: "ACTIVE" | "EXPIRED" | "REVOKED" | "PROJECT_DELETING" | "PROJECT_DELETED" | "PROJECT_ACCESS_REVOKED";
         ApiTokenSummary: {
             id: string;
             name: string;
@@ -935,6 +991,7 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
             status: components["schemas"]["ApiTokenStatus"];
+            projectArchived: boolean;
         };
         CreatedApiToken: {
             metadata: components["schemas"]["ApiTokenSummary"];
@@ -1707,6 +1764,52 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    completeTutorial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                projectId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TutorialState"];
+                };
+            };
+        };
+    };
+    startTutorial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartTutorial"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TutorialState"];
+                };
             };
         };
     };
@@ -2486,6 +2589,26 @@ export interface operations {
                 content: {
                     /** Format: binary */
                     "application/pdf": string;
+                };
+            };
+        };
+    };
+    getTutorial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TutorialState"];
                 };
             };
         };

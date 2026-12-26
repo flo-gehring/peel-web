@@ -8,4 +8,6 @@ features:
     link: /web/projekte
   - title: Peel Sprache
     link: /core/syntax
+  - title: Agenten und Integration
+    link: /web/integrationen
 ---

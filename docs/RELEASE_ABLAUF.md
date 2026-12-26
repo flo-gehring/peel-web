@@ -118,6 +118,7 @@ peel_compose() {
    docker login ghcr.io -u '<GitHub-Benutzername>'
 
    peel_compose pull caddy backend worker
+   peel_compose run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile
    ```
 
 4. Warte, bis laufende Druckaufträge abgeschlossen sind, und starte das Update in einem kurzen Wartungsfenster. Bestehende Sitzungen können durch den Backend-Neustart enden. Compose ersetzt die geänderten Dienste im bestehenden Stack. Bei einem Fehler von `pull`, `config` oder `up` prüfe zuerst die Ausgabe, bevor du mit dem nächsten Schritt fortfährst. Wenn sich nur eine eingebundene Konfigurationsdatei geändert hat und Compose den Dienst deshalb nicht ersetzt, erstelle den betroffenen Dienst mit `up -d --wait --force-recreate <dienst>` neu. [Docker Compose – `up`](https://docs.docker.com/reference/cli/docker/compose/up/)
@@ -129,14 +130,16 @@ peel_compose() {
 
 ## 4. Neue Version prüfen
 
-1. Öffne die öffentliche HTTPS-Seite und `/hilfe` im Browser. Prüfe zusätzlich, ob die API über Caddy antwortet. Ersetze den Beispielhost durch den Wert von `PEEL_HOST`.
+1. Öffne die HTTPS-Seite und `/hilfe` in einem frischen Browserprofil. Caddy zeigt zuerst den Passwortdialog. Ersetze den Beispielhost durch den Wert von `PEEL_HOST`. Der erste API-Aufruf muss `401` mit einer Basic-Challenge und ohne `Set-Cookie` liefern. Der zweite fragt das Caddy-Passwort ab und muss erfolgreich sein.
 
    ```bash
-   curl --fail --silent --show-error --output /dev/null \
+   curl --silent --show-error --dump-header - --output /dev/null \
+     https://peel.example.org/api/auth/csrf
+   curl --user '<Caddy-Benutzername>' --fail --silent --show-error --output /dev/null \
      https://peel.example.org/api/auth/csrf
    ```
 
-2. Melde dich über einen frisch angeforderten E-Mail-Link an. Öffne ein Testprojekt, führe ein Skript aus, erzeuge eine PDF-Vorschau und lade die Ergebnisse eines kleinen CSV-Druckauftrags herunter. Damit prüfst du Anmeldung, Worker und Dateispeicher über ihre normalen Benutzerwege.
+2. Melde dich über einen frisch angeforderten E-Mail-Link an. Öffne ein Testprojekt, führe ein Skript aus, erzeuge eine PDF-Vorschau und lade die Ergebnisse eines kleinen CSV-Druckauftrags herunter. Prüfe aus einem separaten API-Client mit einem gültigen Bearer-Token die Projektliste und mit einem Token mit Ausführungsrecht einen Skriptlauf. Wiederhole die Projektabfrage mit einem ungültigen Token und erwarte `401`. [API-Tokens](../peelserver/docs/API_TOKENS.md)
 3. Bei aktiviertem Monitoring öffne Grafana per SSH-Tunnel und kontrolliere, ob frische Metriken und die Testaufrufe ankommen. Bei erstmaliger Einrichtung oder geänderten SMTP-Einstellungen prüfe die Testmail über den Grafana-Kontaktpunkt. [Monitoring prüfen](../deploy/MONITORING_CONFIGURATION.md)
 4. Halte den ausgerollten Commit, die beiden Digests und das Prüfergebnis fest. Für den ersten öffentlichen Start gilt zusätzlich die [Release-Checkliste](RELEASE_TASKS.md#checks-before-public-launch).
 

@@ -212,13 +212,63 @@ class ProjectAuthorizationTest {
 
     @Test
     void tokenLosesProjectAccessAfterMembershipIsRemoved() throws Exception {
-        var token = token(member, project, "DOCUMENTS_READ");
+        var token = token(member, project, "DOCUMENTS_READ", "RENDER_CONFIGS_READ");
         var path = "/api/projects/" + project.id() + "/files";
         mvc.perform(bearer(get(path), token)).andExpect(status().isOk());
         projects.save(new ProjectPersistence(project.id(),
                 new ProjectPersistenceData(owner.getUserId(), List.of(), "Project", "")));
-        mvc.perform(bearer(get(path), token)).andExpect(status().isNotFound());
-        mvc.perform(bearer(get("/api/projects/list"), token)).andExpect(jsonPath("$.length()").value(0));
+        mvc.perform(bearer(get(path), token)).andExpect(status().isUnauthorized());
+        mvc.perform(bearer(get("/api/render-config/default"), token)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/me/tokens").with(user(member))).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].status").value("PROJECT_ACCESS_REVOKED"));
+    }
+
+    @Test
+    void tokenKeepsReadAccessWhileArchivedAndCanWriteAfterRestoration() throws Exception {
+        var token = token(owner, project, "SCRIPTS_WRITE", "SCRIPTS_RUN", "DOCUMENTS_PREVIEW");
+        var path = "/api/projects/" + project.id();
+        var scriptPath = path + "/files/" + scriptId;
+        var update = Map.of("name", "Changed", "expectedVersion", 0,
+                "content", Map.of("type", "script", "source", "4;", "expectedBindings", List.of()));
+        var run = Map.of("projectId", Map.of("id", project.id()), "script", "1 + 2;",
+                "expectedBindings", List.of(), "bindings", Map.of());
+        mvc.perform(post(path + "/archive").with(user(owner)).with(csrf()))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/me/tokens").with(user(owner))).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].status").value("ACTIVE"))
+                .andExpect(jsonPath("$[0].projectArchived").value(true));
+        mvc.perform(bearer(get(scriptPath), token)).andExpect(status().isOk());
+        mvc.perform(bearer(body(put(scriptPath), update), token)).andExpect(status().isConflict());
+        mvc.perform(bearer(body(put("/api/scripts/run"), run), token)).andExpect(status().isConflict());
+        mvc.perform(bearer(body(post("/api/documents/preview-stored/" + documentId), Map.of()), token))
+                .andExpect(status().isConflict());
+        mvc.perform(post(path + "/restore").with(user(owner)).with(csrf()))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/me/tokens").with(user(owner)))
+                .andExpect(jsonPath("$[0].projectArchived").value(false));
+        mvc.perform(bearer(body(put(scriptPath), update), token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+    }
+
+    @Test
+    void deletingAndDeletedProjectsInvalidateTokensEvenForGlobalDefaults() throws Exception {
+        var token = token(owner, project, "RENDER_CONFIGS_READ");
+        var defaults = "/api/render-config/default";
+        mvc.perform(bearer(get(defaults), token)).andExpect(status().isOk());
+        mongo.updateFirst(Query.query(Criteria.where("id").is(project.id())),
+                Update.update("state", de.flogehring.peelserver.impl.project.ProjectState.DELETING),
+                ProjectPersistence.class);
+        mvc.perform(bearer(get(defaults), token)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/me/tokens").with(user(owner))).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].status").value("PROJECT_DELETING"));
+        mvc.perform(body(delete("/api/projects/" + project.id()), Map.of("confirmation", "Project"))
+                        .with(user(owner)).with(csrf())).andExpect(status().isNoContent());
+        mvc.perform(bearer(get(defaults), token)).andExpect(status().isUnauthorized());
+        mvc.perform(bearer(get("/api/projects/list"), token)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/me/tokens").with(user(owner))).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(token.id()))
+                .andExpect(jsonPath("$[0].status").value("PROJECT_DELETED"))
+                .andExpect(jsonPath("$[0].projectArchived").value(false));
     }
 
     private IssuedToken token(SpringUserDetails user, ProjectId targetProject, String... scopes) throws Exception {

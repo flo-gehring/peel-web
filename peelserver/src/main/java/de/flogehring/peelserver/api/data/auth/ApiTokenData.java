@@ -30,7 +30,7 @@ public final class ApiTokenData {
     ) {}
 
     @Schema(name = "ApiTokenStatus", enumAsRef = true)
-    public enum Status { ACTIVE, EXPIRED, REVOKED }
+    public enum Status { ACTIVE, EXPIRED, REVOKED, PROJECT_DELETING, PROJECT_DELETED, PROJECT_ACCESS_REVOKED }
 
     public record ApiTokenSummary(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String id,
@@ -39,7 +39,8 @@ public final class ApiTokenData {
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Set<Scope> scopes,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant createdAt,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant expiresAt,
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Status status
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Status status,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean projectArchived
     ) {}
 
     public record CreatedApiToken(
