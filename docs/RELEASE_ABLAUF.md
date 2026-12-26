@@ -1,6 +1,6 @@
 # PEEL WEB auf einem eingerichteten VPS aktualisieren
 
-Der Ablauf beginnt mit einem geprüften Git-Commit. Ein Build-Rechner erstellt daraus zwei Docker-Images und lädt sie in eine Registry. Auf dem VPS aktualisierst du anschließend den Git-Checkout und die Image-Referenzen in `.env.prod` und startest die neue Version mit Docker Compose.
+Der Ablauf beginnt mit einem geprüften Git-Commit. Wenn du dazu ein GitHub Release veröffentlichst, baut GitHub Actions zwei Docker-Images und lädt sie in die GitHub Container Registry (GHCR). Auf dem VPS aktualisierst du anschließend den Git-Checkout und die Image-Referenzen in `.env.prod` und startest die neue Version mit Docker Compose.
 
 ## 1. Commit in GitHub prüfen
 
@@ -9,55 +9,14 @@ Der Ablauf beginnt mit einem geprüften Git-Commit. Ein Build-Rechner erstellt d
 - `frontend` prüft die übereinstimmenden API-Typen und baut das Handbuch. Außerdem führt der Job die Frontend-Tests aus und baut die Vue-Anwendung inklusive Type-Check.
 - `backend` führt die Tests aus und baut das Spring-Boot-JAR. Wenn die Actions-Variable `PEEL_CORE_VERSION` leer ist, wird der Job übersprungen. Für einen Release muss er erfolgreich durchgelaufen sein. Die Einstellungen für das Maven-Paket stehen in der [Backend-Dokumentation](../peelserver/README.md#production).
 
-**Ein GitHub Release ist für PEEL WEB optional.** Ein Release-Eintrag eignet sich für Versionshinweise, ein Git-Tag als Referenz auf den geprüften Commit. Die Versionsnummer für den Build vergibst du selbst. Der vorhandene Workflow veröffentlicht keine Docker-Images und aktualisiert den VPS nicht. Bei einer neuen Peel-Core-Version muss das entsprechende Maven-Paket vorher verfügbar sein. Im separaten Core-Repository stößt dessen Versions-Tag die Veröffentlichung an. Für einen reinen Web-Release verwendest du die bereits veröffentlichte Core-Version aus dem geprüften Lauf. [Core-Veröffentlichung und Paket-Zugang](../peelserver/README.md#production)
+Bei einer neuen Peel-Core-Version muss das entsprechende Maven-Paket vorher verfügbar sein. Im separaten Core-Repository stößt dessen Versions-Tag die Veröffentlichung an. Für einen reinen Web-Release verwendest du die bereits veröffentlichte Core-Version aus dem geprüften Lauf. [Core-Veröffentlichung und Paket-Zugang](../peelserver/README.md#production)
 
-## 2. Images auf einem Build-Rechner bauen und veröffentlichen
+## 2. GitHub Release veröffentlichen
 
-Verwende einen frischen Checkout des geprüften Commits und einen Build-Rechner mit Node.js 24, JDK 25 und Docker. Der Rechner sollte für dieselbe CPU-Architektur wie der VPS bauen. Bei unterschiedlichen Architekturen setze die Zielplattform bei beiden Docker-Builds entsprechend, etwa `--platform linux/amd64` für einen x86-64-VPS. Führe die folgenden Befehle im Repository-Stammverzeichnis in Bash aus. Ersetze die Beispielversion und verwende dieselben Core-Einstellungen wie im erfolgreichen CI-Lauf.
-
-```bash
-git fetch origin
-git switch --detach '<geprüfter Git-Commit>'
-git rev-parse HEAD
-
-release=0.1.0-beta.1
-export PEEL_WEB_VERSION="$release"
-export PEEL_CORE_VERSION=0.1.0-beta
-core_repository=https://maven.pkg.github.com/flo-gehring/peel
-```
-
-Für das Core-Paket auf GitHub Packages braucht Gradle einen GitHub-Benutzernamen und einen Classic PAT mit `read:packages` und Zugriff auf das Paket. Gib den Token verdeckt ein. [GitHub Packages – Apache Maven](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-apache-maven-registry)
-
-```bash
-read -rp 'GitHub-Benutzername für Maven: ' ORG_GRADLE_PROJECT_peelCoreUsername
-read -rsp 'GitHub-Token für Maven: ' ORG_GRADLE_PROJECT_peelCorePassword
-printf '\n'
-export ORG_GRADLE_PROJECT_peelCoreUsername ORG_GRADLE_PROJECT_peelCorePassword
-
-(cd handbook && npm ci && npm run build) &&
-(cd frontend && npm ci && npm run build) &&
-(cd peelserver && bash ./gradlew --no-daemon clean bootJar \
-  "-PpeelVersion=$PEEL_CORE_VERSION" "-PpeelRepositoryUrl=$core_repository" \
-  "-PreleaseVersion=$release")
-unset ORG_GRADLE_PROJECT_peelCoreUsername ORG_GRADLE_PROJECT_peelCorePassword
-```
-
-Fahre erst fort, wenn alle drei Builds erfolgreich waren. Das Handbuch muss zuerst gebaut werden, damit es unter `/hilfe` in den Frontend-Build eingeht. Verwende pro Veröffentlichung eine neue Version. Das Beispiel nutzt die GitHub Container Registry (GHCR). Ersetze `<namespace>` durch den GitHub-Benutzer oder die Organisation, unter der du die Images ablegst. Bei `docker login` gibst du einen Classic PAT mit `write:packages` als Passwort ein. [GitHub Container Registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry)
-
-```bash
-registry='ghcr.io/<namespace>'
-docker login ghcr.io -u '<GitHub-Benutzername>'
-
-caddy_image="$registry/peel-web-caddy:$release"
-backend_image="$registry/peel-web-backend:$release"
-
-docker build -f deploy/Caddy.Dockerfile -t "$caddy_image" frontend/dist &&
-docker build -f deploy/Backend.Dockerfile -t "$backend_image" peelserver/build/libs &&
-docker push "$caddy_image" &&
-docker push "$backend_image"
-```
-
-Notiere den Git-Commit, die Web- und Core-Version und die beiden `sha256:…`-Digests aus der Ausgabe von `docker push`. Verwende auf dem VPS Referenzen wie `ghcr.io/<namespace>/peel-web-backend@sha256:…`. So bleibt die Zuordnung selbst dann eindeutig, wenn sich später ein Image-Tag ändert. Der Worker verwendet dasselbe Image wie das Backend.
+1. Verwende in den Repository-Einstellungen dieselben Actions-Variablen für `PEEL_CORE_VERSION` und `PEEL_CORE_REPOSITORY_URL` wie im erfolgreichen Prüflauf. Für das bestehende Core-Paket lautet die URL `https://maven.pkg.github.com/flo-gehring/peel`. Falls der Zugriff auf Maven mit dem Workflow-Token scheitert, verwende wie bei **Release checks** die Variable `PEEL_CORE_READ_USERNAME` und das Secret `PEEL_CORE_READ_TOKEN`. [Core-Paket-Zugang](../peelserver/README.md#production)
+2. Veröffentliche unter **Releases → Draft a new release** ein Release oder Prerelease mit einem neuen Tag am geprüften Commit, zum Beispiel `0.1.0-beta.1`. Der Tag wird als Web-Version und Image-Tag verwendet.
+3. Öffne den Lauf **Actions → Publish release images**. Der Workflow baut das Handbuch, prüft und baut Frontend und Backend und veröffentlicht die beiden Images `peel-web-caddy` und `peel-web-backend` für `linux/amd64`. Er meldet sich mit dem automatisch bereitgestellten `GITHUB_TOKEN` bei GHCR an. Falls eines der Pakete bereits manuell angelegt wurde und der Push abgelehnt wird, gib dem Repository in den Paketeinstellungen unter **Manage Actions access** Schreibzugriff. [Workflow](../.github/workflows/release-images.yml) · [GitHub-Paketberechtigungen](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)
+4. Übernimm aus der Zusammenfassung des erfolgreichen Laufs den Commit und die beiden Einträge für `PEEL_CADDY_IMAGE` und `PEEL_BACKEND_IMAGE`. Die Einträge enthalten die unveränderlichen Digests für `.env.prod`. Der Worker verwendet dasselbe Image wie das Backend.
 
 ## 3. VPS vorbereiten und aktualisieren
 
