@@ -4,14 +4,18 @@ import de.flogehring.peelserver.api.data.print.jobs.PrintJobStatus;
 import de.flogehring.peelserver.impl.documenttemplates.Document;
 import de.flogehring.peelserver.impl.documenttemplates.DocumentTemplateRenderService;
 import de.flogehring.peelserver.impl.filestorage.StorageService;
+import de.flogehring.peelserver.impl.monitoring.OperationMetrics;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.csv.CSVParser;
+import org.slf4j.MDC;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +33,7 @@ public class PrintJobRunner {
     private final PrintJobRepository printJobRepository;
     private final StorageService storageService;
     private final DocumentTemplateRenderService documentTemplateRenderService;
+    private final OperationMetrics metrics;
 
     @Async("printJobExecutor")
     public void run(PrintJobPersistence printJob, Document document) {
@@ -37,24 +42,38 @@ public class PrintJobRunner {
             log.warn("Print job {} is not in CALCULATING state, current state: {}", printJob.getId(), status);
             return;
         }
-        try {
-            runJob(printJob, document);
-        } catch (RuntimeException exception) {
-            printJob.setDocumentIds(List.of());
-            printJob.updateStatus(PrintJobStatus.FAILED);
-            log.error("Print job {} failed ({})", printJob.getId(), exception.getClass().getSimpleName());
-        } finally {
-            // Publish a terminal status only after storage processing and stream closing have finished.
-            printJobRepository.save(printJob);
+        long start = System.nanoTime();
+        try (var ignored = MDC.putCloseable("jobId", printJob.getId())) {
+            log.info("print_job_started");
+            String outcome = "success";
+            try {
+                runJob(printJob, document);
+            } catch (RuntimeException exception) {
+                printJob.setDocumentIds(List.of());
+                printJob.updateStatus(PrintJobStatus.FAILED);
+                var failure = OperationMetrics.classify(exception);
+                outcome = failure.outcome;
+                metrics.failure("print_job", failure);
+            }
+            try {
+                // Publish a terminal status only after storage processing and stream closing have finished.
+                printJobRepository.save(printJob);
+            } catch (RuntimeException exception) {
+                metrics.infrastructureFailure(OperationMetrics.Failure.PRINT_STATE_WRITE_FAILED);
+                metrics.failure("print_job", OperationMetrics.Failure.PRINT_STATE_WRITE_FAILED);
+                return;
+            }
+            metrics.printFinished(outcome, start);
+            log.atInfo().addKeyValue("outcome", outcome)
+                    .addKeyValue("durationMs", java.time.Duration.ofNanos(System.nanoTime() - start).toMillis())
+                    .addKeyValue("pdfs", printJob.getPrintJobPersistenceData().fileIds().size()).log("print_job_finished");
         }
     }
 
     private void runJob(PrintJobPersistence printJobPersistence, Document document) {
         String fileName = printJobPersistence.getPrintJobPersistenceData().fileName();
         if (fileName == null) {
-            log.warn("Print job {} has no file uploaded, cannot run", printJobPersistence.getId());
-            printJobPersistence.updateStatus(PrintJobStatus.FAILED);
-            return;
+            throw new IllegalArgumentException("Upload a CSV file before starting the print job");
         }
         storageService.processFile(
                 PrintJobService.BUCKET_NAME,
@@ -73,28 +92,21 @@ public class PrintJobRunner {
                         .map(header -> Map.entry(header, tryInferData(record.get(header))))
                         .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue)
                         );
-                documentTemplateRenderService.renderPdf(
-                        document,
-                        context,
-                        outputStream -> {
-                            String objectId = printJobPersistence.getId() + "_" + record.getRecordNumber() + ".pdf";
-                            documentIds.add(objectId);
-                            storageService.uploadFile(
-                                    PrintJobService.BUCKET_NAME,
-                                    objectId,
-                                    new ByteArrayInputStream(outputStream.toByteArray()),
-                                    outputStream.size(),
-                                    "application/pdf"
-                            );
-                            return (Void) null;
-                        }
+                byte[] pdf = documentTemplateRenderService.preview(document, context).pdfData();
+                String objectId = printJobPersistence.getId() + "_" + record.getRecordNumber() + ".pdf";
+                storageService.uploadFile(
+                        PrintJobService.BUCKET_NAME,
+                        objectId,
+                        new ByteArrayInputStream(pdf),
+                        pdf.length,
+                        "application/pdf"
                 );
+                documentIds.add(objectId);
             }
             printJobPersistence.setDocumentIds(documentIds);
             printJobPersistence.updateStatus(PrintJobStatus.COMPLETED);
-        } catch (Exception e) {
-            log.error("Could not process CSV for print job {} ({})", printJobPersistence.getId(), e.getClass().getSimpleName());
-            printJobPersistence.updateStatus(PrintJobStatus.FAILED);
+        } catch (IOException exception) {
+            throw new UncheckedIOException(exception);
         }
     }
 

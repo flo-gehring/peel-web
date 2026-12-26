@@ -24,13 +24,7 @@ When launching `PeelserverApplication` from IntelliJ, set **Active profiles** to
 configuration (or set `SPRING_PROFILES_ACTIVE=dev`). Without this profile, configure SMTP and the public origin
 explicitly; otherwise Spring cannot create the mail sender required by the sign-in flow.
 
-Start the frontend in another terminal:
-
-```powershell
-cd frontend
-npm install
-npm run dev
-```
+Start the [frontend](../frontend/README.md) in another terminal.
 
 Open `http://localhost:5173/login`, request a link for any test email address, and open the message at
 `http://localhost:8025`. Mailpit captures local SMTP mail; it does not deliver it to a real inbox.
@@ -66,31 +60,12 @@ workspace state after confirmation if there are unsaved changes. Resource-level 
 see [the authorization concept](docs/AUTHORIZATION.md) for rules and implementation details. Members and owners have
 full access to project contents; document references must stay within one project. Print jobs store their own project ID.
 
-## Invited beta
+## Production
 
-Run the backend with `SPRING_PROFILES_ACTIVE=prod` and set
-`PEEL_AUTH_ALLOWLIST_FILE` to the file path as seen by the backend. For example, keep
-`/etc/peel/auth/allowed-emails.txt` on the VPS and mount its directory read-only
-into the container at `/run/peel-auth`. Then use
-`PEEL_AUTH_ALLOWLIST_FILE=/run/peel-auth/allowed-emails.txt`. Mount the directory
-so an editor’s atomic replacement of the file is visible inside the container.
-The backend needs read access and the VPS operator needs write access.
-
-Use one email address per line in UTF-8. Blank lines and lines starting with
-`#` are ignored. SSH into the VPS, edit a copy, and rename it over the original
-so requests always read a complete file:
-
-```sh
-cd /etc/peel/auth
-sudo cp -p allowed-emails.txt allowed-emails.txt.new
-sudoedit allowed-emails.txt.new
-sudo mv allowed-emails.txt.new allowed-emails.txt
-```
-
-Changes take effect without a restart. Removing an address blocks outstanding links and signs that account
-out on its next API request. An empty file denies all sign-ins. A missing,
-unreadable or invalid list blocks sign-in and session access. The production
-profile checks the file at startup and requires an HTTPS origin and secure cookies.
+Run the backend with `SPRING_PROFILES_ACTIVE=prod`. The production profile requires an
+HTTPS origin and secure session cookies. Anyone with a valid email address can request
+a sign-in link. A new account is created on successful confirmation. Access to existing
+projects still requires project membership.
 
 Set `SPRING_MAIL_HOST`, `SPRING_MAIL_USERNAME`, and `SPRING_MAIL_PASSWORD`
 for the SMTP relay. Production defaults to port 587 with required STARTTLS.
@@ -136,6 +111,11 @@ before a schema change.
 
 ## Script, analysis and rendering limits
 
+The `prod` profile sends computation to the execution worker over a Unix socket
+at `/run/peel-worker/worker.sock`. The Compose stack starts both services.
+An unavailable worker returns HTTP 503 for interactive requests and can fail a
+print job. Development and tests can execute the same computation locally.
+
 Script runs and scripts used by document previews and print jobs run in a separate
 JVM. The server terminates the worker if it exceeds `PEEL_EXECUTION_TIMEOUT`
 (default `5s`, including JVM startup and trace serialization). The limit applies
@@ -165,51 +145,15 @@ Rendering limits each document to eight linked scripts, 20,000 render operations
 and 1,048,576 characters of generated body HTML, plus 100 PDF pages and 10 MiB of
 PDF output. Expression templates have their own fragment output and recursion
 limits. References to external Pebble templates are disabled. The PDF renderer
-loads its bundled stylesheet and skips image resources. Analysis and PDF layout
-still run in the server JVM and have no process deadline.
+loads its bundled stylesheet and skips image resources. In production, the
+worker runs analysis and PDF layout and restarts if a compute request takes
+longer than 60 seconds.
 
-## Project files
+## Project and file contracts
 
-Scripts, render configurations and document templates share one typed file model,
-MongoDB collection and CRUD API under `/api/projects/{projectId}/files`. Creation
-uses a client-generated UUID and starts at version 0; it never overwrites an
-existing file. Updates and deletion require the last acknowledged version.
-An identical update succeeds without writing even when its expected version is
-stale. Otherwise concurrent changes return `409` and drafts remain available.
-
-The explorer supports common name/description editing, creation retries, protected
-deletion and explicit reloading of the server version. Run, preview and print
-operations resolve references from the same collection. Old CRUD endpoints and
-collections are no longer used. There is no migration: recreate development
-contents as needed; this change does not automatically delete old data.
-See [FILE_MANAGEMENT.md](docs/FILE_MANAGEMENT.md) for request semantics, concurrency
-scope, indexes and verification, and [DATA_MODEL.md](docs/DATA_MODEL.md).
-
-## Project management
-
-Print jobs now live inside their project under `/projects/{projectId}/print-jobs`,
-grouped by document template. Jobs for deleted templates remain separately available.
-Create a job from a document's Printer button or its group in the project overview;
-unsaved document changes must be saved successfully first. Upload CSV and start the
-job on its detail page. See [PRINT_JOBS.md](docs/PRINT_JOBS.md) for routes, grouping,
-historical names, missing metadata in older jobs, and execution semantics.
-
-Open the **Settings** gear on a project in the overview or beside its name in the workspace header. Owners and members can edit
-the name and description of active projects. Owners can grant/revoke admin rights, remove members, archive/restore,
-and permanently delete archived projects. Admins can invite members, resend invitations, and revoke invitations;
-they cannot appoint admins. Invitations work for registered and unregistered email addresses and require explicit
-acceptance after email sign-in. The inviter receives no registration-status information.
-Pending invitations also appear on the start page with the project name, inviter and expiry date. Recipients can
-explicitly accept or decline there; accepting refreshes their project list. Email invitation links remain available.
-
-Ownership transfers require typing the recipient's email and `TRANSFER <project name>`. The recipient must already
-be a member and must explicitly accept; they may decline, and the owner may withdraw. On acceptance the former owner
-becomes an admin. Invitations and transfers expire after seven days by default.
-
-Archived projects remain readable and downloadable; edits, uploads, previews and new runs are blocked. Use the
-overview filter to find archived projects. Deletion requires typing the project name and waits for running jobs.
-Failed object cleanup can be retried from settings. See [PROJECT_MANAGEMENT.md](docs/PROJECT_MANAGEMENT.md) for the
-single-backend-instance concurrency scope, persistent cleanup state, API routes and test coverage.
+- [Project management](docs/PROJECT_MANAGEMENT.md) covers membership, invitations, transfers, archiving and deletion.
+- [File management](docs/FILE_MANAGEMENT.md) describes the shared file model, CRUD API, version checks and references.
+- [Document rendering](docs/STRUCTURED_DOCUMENTS.md) and [print jobs](docs/PRINT_JOBS.md) cover template resolution, execution, downloads and recovery.
 
 ### Authentication checks and generated types
 

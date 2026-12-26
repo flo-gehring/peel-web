@@ -1,0 +1,101 @@
+{
+  "uid": "peel-operations",
+  "title": "Peel operations",
+  "tags": ["peel"],
+  "schemaVersion": 39,
+  "editable": false,
+  "refresh": "30s",
+  "time": {"from": "now-6h", "to": "now"},
+  "panels": [
+    {
+      "id": 1,
+      "title": "Backend scrape",
+      "type": "stat",
+      "gridPos": {"x": 0, "y": 0, "w": 8, "h": 4},
+      "fieldConfig": {"defaults": {"mappings": [{"type": "value", "options": {"0": {"text": "Down", "color": "red"}, "1": {"text": "Up", "color": "green"}}}]}},
+      "targets": [{"refId": "A", "expr": "max(up{job=\"peel\"}) or vector(0)", "instant": true}]
+    },
+    {
+      "id": 2,
+      "title": "MongoDB readiness",
+      "description": "Uses the most recent Compose backend health check. Unknown when the backend is unreachable or the check is stale.",
+      "type": "stat",
+      "gridPos": {"x": 8, "y": 0, "w": 8, "h": 4},
+      "fieldConfig": {"defaults": {"mappings": [{"type": "value", "options": {"-1": {"text": "Unknown", "color": "gray"}, "0": {"text": "Down", "color": "red"}, "1": {"text": "Ready", "color": "green"}}}]}},
+      "targets": [{"refId": "A", "expr": "max(peel_mongo_ready and on (job, instance) (time() - peel_mongo_last_check_seconds <= 90) and on (job, instance) (up{job=\"peel\"} == 1)) or vector(-1)", "instant": true}]
+    },
+    {
+      "id": 3,
+      "title": "Active print jobs and startup recovery",
+      "description": "One execution slot, with no queue. Further starts can be rejected while it is occupied.",
+      "type": "stat",
+      "gridPos": {"x": 16, "y": 0, "w": 8, "h": 4},
+      "fieldConfig": {"defaults": {"decimals": 0}},
+      "targets": [
+        {"refId": "A", "expr": "max(peel_print_active)", "legendFormat": "Active", "instant": true},
+        {"refId": "B", "expr": "max(peel_print_startup_interrupted)", "legendFormat": "Interrupted at startup", "instant": true}
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Script runs and PDF previews",
+      "description": "Estimated count over the selected range. Invalid inputs and busy responses are shown separately from technical failures.",
+      "type": "table",
+      "gridPos": {"x": 0, "y": 4, "w": 12, "h": 8},
+      "fieldConfig": {"defaults": {"decimals": 0}},
+      "targets": [{"refId": "A", "expr": "sum by (operation, outcome) (increase(peel_operation_duration_seconds_count[$__range]))", "format": "table", "instant": true}],
+      "transformations": [{"id": "organize", "options": {"excludeByName": {"Time": true}, "renameByName": {"Value": "Count"}}}]
+    },
+    {
+      "id": 5,
+      "title": "Interactive latency and technical failure rate",
+      "description": "p95 of successful requests. Failure rate uses successful and technically failed requests as its denominator. Compare with the operation counts when traffic is low.",
+      "type": "timeseries",
+      "gridPos": {"x": 12, "y": 4, "w": 12, "h": 8},
+      "fieldConfig": {"defaults": {"unit": "s"}, "overrides": [{"matcher": {"id": "byRegexp", "options": "^Failure rate .*"}, "properties": [{"id": "unit", "value": "percentunit"}, {"id": "custom.axisPlacement", "value": "right"}]}]},
+      "targets": [
+        {"refId": "A", "expr": "histogram_quantile(0.95, sum by (le, operation) (rate(peel_operation_duration_seconds_bucket{outcome=\"success\"}[15m])))", "legendFormat": "p95 {{operation}}"},
+        {"refId": "B", "expr": "sum by (operation) (rate(peel_operation_duration_seconds_count{outcome=\"failed\"}[15m])) / sum by (operation) (rate(peel_operation_duration_seconds_count{outcome=~\"success|failed\"}[15m]))", "legendFormat": "Failure rate {{operation}}"}
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Print starts and completed executions",
+      "description": "Estimated counts over the selected range. A busy start is a rejected attempt. Interrupted jobs were recovered as failed at startup.",
+      "type": "table",
+      "gridPos": {"x": 0, "y": 12, "w": 12, "h": 8},
+      "fieldConfig": {"defaults": {"decimals": 0}},
+      "targets": [{"refId": "A", "expr": "label_replace(sum by (outcome) (increase(peel_print_start_total[$__range])), \"stage\", \"start\", \"outcome\", \".*\") or label_replace(sum by (outcome) (increase(peel_print_finished_total[$__range])), \"stage\", \"finished\", \"outcome\", \".*\")", "format": "table", "instant": true}],
+      "transformations": [{"id": "organize", "options": {"excludeByName": {"Time": true}, "renameByName": {"Value": "Count"}}}]
+    },
+    {
+      "id": 7,
+      "title": "Print duration",
+      "description": "Duration of observed executions, including rendering and storage. Interrupted jobs have no measured duration.",
+      "type": "timeseries",
+      "gridPos": {"x": 12, "y": 12, "w": 12, "h": 8},
+      "fieldConfig": {"defaults": {"unit": "s"}},
+      "targets": [{"refId": "A", "expr": "histogram_quantile(0.95, sum by (le, outcome) (rate(peel_print_duration_seconds_bucket[1h])))", "legendFormat": "p95 {{outcome}}"}]
+    },
+    {
+      "id": 8,
+      "title": "Failures by operation and cause",
+      "description": "A worker or dependency failure can also cause a user operation to fail. Read each operation separately.",
+      "type": "table",
+      "gridPos": {"x": 0, "y": 20, "w": 12, "h": 8},
+      "fieldConfig": {"defaults": {"decimals": 0}},
+      "targets": [{"refId": "A", "expr": "sum by (operation, cause) (increase(peel_operation_failures_total[$__range])) > 0", "format": "table", "instant": true}],
+      "transformations": [{"id": "organize", "options": {"excludeByName": {"Time": true}, "renameByName": {"Value": "Count"}}}]
+    },
+    {
+      "id": 9,
+      "title": "SMTP and object storage activity",
+      "description": "Results of actual dependency calls. A successful SMTP call means the relay accepted the email.",
+      "type": "table",
+      "gridPos": {"x": 12, "y": 20, "w": 12, "h": 8},
+      "fieldConfig": {"defaults": {"decimals": 0}},
+      "targets": [{"refId": "A", "expr": "sum by (operation, outcome) (increase(peel_dependency_requests_total[$__range]))", "format": "table", "instant": true}],
+      "transformations": [{"id": "organize", "options": {"excludeByName": {"Time": true}, "renameByName": {"Value": "Count"}}}]
+    }
+  ]
+}

@@ -7,6 +7,7 @@ import de.flogehring.peelserver.impl.documenttemplates.DocumentId;
 import de.flogehring.peelserver.impl.files.FileContent;
 import de.flogehring.peelserver.impl.files.ProjectFile;
 import de.flogehring.peelserver.impl.files.ProjectFileRepository;
+import de.flogehring.peelserver.impl.filestorage.StorageService;
 import de.flogehring.peelserver.impl.printjobs.PrintJobPersistence;
 import de.flogehring.peelserver.impl.printjobs.PrintJobRepository;
 import de.flogehring.peelserver.impl.project.ProjectId;
@@ -18,6 +19,8 @@ import de.flogehring.peelserver.impl.users.UserId;
 import de.flogehring.peelserver.impl.users.UserPersistenceData;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.openpdf.text.Paragraph;
+import org.openpdf.text.pdf.PdfWriter;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -26,20 +29,28 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
+import org.springframework.http.HttpMethod;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.UUID;
 
 import static de.flogehring.peelserver.DocumentFixtures.textDocument;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -59,10 +70,53 @@ class ProjectPrintJobsTest {
     @Autowired
     MongoTemplate mongo;
     @Autowired
+    StorageService storage;
+    @Autowired
     @Qualifier("recoverInterruptedPrintJobs")
     InitializingBean jobRecovery;
     String project, document;
     SpringUserDetails owner, outsider;
+
+    @Test
+    void largeCsvAndPdfRoundTripThroughSeaweedFsAndRequireProjectAccess() throws Exception {
+        String id = create("Large downloads");
+        String csvPath = "/api/print-jobs/" + id + "/data";
+        String fileId = id + "_1.pdf";
+        String pdfPath = "/api/print-jobs/" + id + "/file/" + fileId;
+        byte[] csv = ("label\r\n" + ("x".repeat(1950) + "\r\n").repeat(500)).getBytes(UTF_8);
+        mvc.perform(multipart(HttpMethod.PUT, csvPath)
+                        .file(new MockMultipartFile("file", "large.csv", "text/csv", csv))
+                        .with(user(owner)).with(csrf()))
+                .andExpect(status().isOk());
+
+        byte[] attachment = new byte[6 * 1024 * 1024];
+        new Random(41).nextBytes(attachment);
+        var pdfOutput = new ByteArrayOutputStream();
+        try (var pdfDocument = new org.openpdf.text.Document()) {
+            var writer = PdfWriter.getInstance(pdfDocument, pdfOutput);
+            pdfDocument.open();
+            pdfDocument.add(new Paragraph("Large download fixture"));
+            writer.addFileAttachment("Fixture data", attachment, null, "fixture.bin");
+        }
+        byte[] pdf = pdfOutput.toByteArray();
+        assertThat(pdf.length).isBetween(6 * 1024 * 1024, 10 * 1024 * 1024);
+        storage.uploadFile("print-jobs", fileId, new ByteArrayInputStream(pdf), pdf.length, "application/pdf");
+        var job = jobs.findById(id).orElseThrow();
+        job.setDocumentIds(List.of(fileId));
+        job.updateStatus(PrintJobStatus.COMPLETED);
+        jobs.save(job);
+
+        for (String path : List.of(csvPath, pdfPath)) {
+            mvc.perform(get(path)).andExpect(status().isUnauthorized());
+            mvc.perform(get(path).with(user(outsider))).andExpect(status().isNotFound());
+        }
+        mvc.perform(get(csvPath).with(user(owner)))
+                .andExpect(status().isOk()).andExpect(content().contentTypeCompatibleWith("text/csv"))
+                .andExpect(content().bytes(csv));
+        mvc.perform(get(pdfPath).with(user(owner)))
+                .andExpect(status().isOk()).andExpect(content().contentTypeCompatibleWith("application/pdf"))
+                .andExpect(content().bytes(pdf));
+    }
 
     @Test
     void startupRecoveryFailsInterruptedJobsWithoutChangingOtherStatuses() throws Exception {

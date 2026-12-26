@@ -1,7 +1,10 @@
 package de.flogehring.peelserver.impl.run;
 
+import de.flogehring.peelserver.impl.monitoring.OperationMetrics;
 import de.flogehring.peel.core.lang.Program;
 import de.flogehring.peel.parse.PeelGrammar;
+import de.flogehring.peelserver.impl.worker.WorkerClient;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -23,7 +26,8 @@ public class PeelExecutionService {
     private static final long MAX_TRACE_BYTES = 16 * 1024 * 1024;
     private final long timeoutMs;
     private final PeelScriptWorker.Limits limits;
-    private final Semaphore workers;
+    private final Semaphore childProcessSlots;
+    private WorkerClient remoteWorker;
 
     public PeelExecutionService(
             @Value("${peel.execution.timeout:5s}") Duration timeout,
@@ -41,16 +45,29 @@ public class PeelExecutionService {
         this.limits = new PeelScriptWorker.Limits(timeoutMs - timeoutMs / 5,
                 maxSteps, maxDepth, maxTraceUnits, maxValueSize);
         this.limits.toExecutionLimits();
-        this.workers = new Semaphore(maxWorkers);
+        this.childProcessSlots = new Semaphore(maxWorkers);
     }
 
     public record Result(Map<String, Object> trace, Map<String, Object> value, List<String> blockNames) {
     }
 
+    @Autowired(required = false)
+    void useWorker(WorkerClient worker) {
+        this.remoteWorker = worker;
+    }
+
     public Result execute(String script, Map<String, Object> bindings) {
         requireScriptSize(script);
-        if (!workers.tryAcquire()) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Script workers are busy. Try again shortly.");
+        if (remoteWorker != null) {
+            return remoteWorker.executeWithWorker(script, bindings);
+        }
+        return executeInChildProcess(script, bindings);
+    }
+
+    private Result executeInChildProcess(String script, Map<String, Object> bindings) {
+        if (!childProcessSlots.tryAcquire()) {
+            throw new OperationMetrics.Unavailable(OperationMetrics.Failure.WORKER_BUSY,
+                    "Script workers are busy. Try again shortly.");
         }
 
         try {
@@ -87,7 +104,7 @@ public class PeelExecutionService {
         } catch (IOException exception) {
             throw new IllegalStateException("Could not communicate with PEEL script worker", exception);
         } finally {
-            workers.release();
+            childProcessSlots.release();
         }
     }
 

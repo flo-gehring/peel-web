@@ -20,8 +20,8 @@ import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
-import org.springframework.mail.MailSender;
 import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
@@ -58,7 +58,7 @@ class ProjectManagementTest {
     @Autowired
     ProjectFileRepository scripts;
     @MockitoBean
-    MailSender mail;
+    JavaMailSenderImpl mail;
     @MockitoBean
     StorageService storage;
     SpringUserDetails owner, member, guest;

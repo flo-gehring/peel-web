@@ -40,6 +40,8 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+      // Monaco imports a vendored DOMPurify copy that npm overrides cannot update.
+      './dompurify/dompurify.js': 'dompurify',
     },
   },
 })

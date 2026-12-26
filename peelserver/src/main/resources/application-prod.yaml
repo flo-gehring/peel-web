@@ -9,6 +9,7 @@ spring:
       "[mail.smtp.starttls.enable]": true
       "[mail.smtp.starttls.required]": true
       "[mail.smtp.ssl.checkserveridentity]": true
+      "[mail.debug]": false
 springdoc:
   api-docs:
     enabled: false
@@ -18,14 +19,22 @@ server:
   forward-headers-strategy: native
   servlet:
     session:
+      tracking-modes: cookie
       cookie:
         http-only: true
         same-site: lax
         secure: true
   tomcat:
+    accesslog:
+      enabled: false
     remoteip:
       internal-proxies: "${PEEL_TRUSTED_PROXY_REGEX:(?!)}"
 peel:
+  worker:
+    socket: ${PEEL_WORKER_SOCKET:/run/peel-worker/worker.sock}
   auth:
-    allowlist-file: ${PEEL_AUTH_ALLOWLIST_FILE}
     mail-requests-per-hour: ${PEEL_AUTH_MAIL_REQUESTS_PER_HOUR:100}
+logging:
+  structured:
+    format:
+      console: logstash

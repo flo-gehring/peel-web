@@ -2,15 +2,16 @@ package de.flogehring.peelserver.impl.documenttemplates;
 
 import de.flogehring.peelserver.api.data.template.DocumentPreviewResponse;
 import de.flogehring.peelserver.impl.run.PeelExecutionService;
+import de.flogehring.peelserver.impl.monitoring.OperationMetrics;
 import de.flogehring.peelserver.impl.run.render.ExpressionRenderer;
+import de.flogehring.peelserver.impl.worker.WorkerClient;
 import lombok.RequiredArgsConstructor;
 import org.openpdf.resource.ImageResource;
 import org.openpdf.pdf.ITextRenderer;
 import org.openpdf.pdf.ITextOutputDevice;
 import org.openpdf.pdf.ITextUserAgent;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -20,7 +21,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Semaphore;
-import java.util.function.Function;
 import java.util.function.Supplier;
 
 @Service
@@ -31,11 +31,17 @@ public class DocumentTemplateRenderService {
 
     private final PeelExecutionService peelExecutionService;
     private final Semaphore renderSlots = new Semaphore(2);
+    private WorkerClient remoteWorker;
+
+    @Autowired(required = false)
+    void useWorker(WorkerClient worker) {
+        this.remoteWorker = worker;
+    }
 
     private record Rendered(String html, List<String> warnings) {
     }
 
-    public String render(Document document, Map<String, Object> bindings) {
+    String render(Document document, Map<String, Object> bindings) {
         return withRenderSlot(() -> renderContent(document, bindings).html());
     }
 
@@ -79,23 +85,17 @@ public class DocumentTemplateRenderService {
     }
 
     public DocumentPreviewResponse preview(Document document, Map<String, Object> bindings) {
+        if (remoteWorker != null) return remoteWorker.pdf(document, bindings);
         return withRenderSlot(() -> {
             var rendered = renderContent(document, bindings);
-            return new DocumentPreviewResponse(pdf(rendered.html(), ByteArrayOutputStream::toByteArray), rendered.warnings());
+            return new DocumentPreviewResponse(pdf(rendered.html()), rendered.warnings());
         });
-    }
-
-    public <T> T renderPdf(
-            Document document,
-            Map<String, Object> bindings,
-            Function<ByteArrayOutputStream, T> processor
-    ) {
-        return withRenderSlot(() -> pdf(renderContent(document, bindings).html(), processor));
     }
 
     private <T> T withRenderSlot(Supplier<T> render) {
         if (!renderSlots.tryAcquire()) {
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Document rendering is busy. Try again shortly.");
+            throw new OperationMetrics.Unavailable(OperationMetrics.Failure.WORKER_BUSY,
+                    "Document rendering is busy. Try again shortly.");
         }
         try {
             return render.get();
@@ -106,7 +106,7 @@ public class DocumentTemplateRenderService {
         }
     }
 
-    private <T> T pdf(String html, Function<ByteArrayOutputStream, T> processor) {
+    static byte[] pdf(String html) {
         try (ByteArrayOutputStream outputStream = new ByteArrayOutputStream() {
             @Override
             public void write(int value) {
@@ -156,9 +156,9 @@ public class DocumentTemplateRenderService {
             }
             renderer.createPDF(outputStream);
             outputStream.flush();
-            return processor.apply(outputStream);
+            return outputStream.toByteArray();
         } catch (Exception e) {
-            throw new IllegalArgumentException("PDF rendering failed: " + e.getMessage(), e);
+            throw new OperationMetrics.RenderFailure("PDF rendering failed: " + e.getMessage(), e);
         }
     }
 }

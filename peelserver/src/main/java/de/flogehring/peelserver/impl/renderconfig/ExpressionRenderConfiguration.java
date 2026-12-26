@@ -1,5 +1,7 @@
 package de.flogehring.peelserver.impl.renderconfig;
 
+import com.fasterxml.jackson.annotation.JsonCreator;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import de.flogehring.peel.core.trace.TraceExpressionKind;
 import lombok.Getter;
 
@@ -14,9 +16,10 @@ public class ExpressionRenderConfiguration {
     private final ExpressionRenderTemplate defaultTemplates;
     private final Map<String, ExpressionRenderTemplate> namedOverrides;
 
+    @JsonCreator
     private ExpressionRenderConfiguration(
-            ExpressionRenderTemplate defaultTemplates,
-            Map<String, ExpressionRenderTemplate> namedOverrides
+            @JsonProperty("defaultTemplates") ExpressionRenderTemplate defaultTemplates,
+            @JsonProperty("namedOverrides") Map<String, ExpressionRenderTemplate> namedOverrides
     ) {
         this.defaultTemplates = defaultTemplates;
         this.namedOverrides = namedOverrides;

@@ -1,6 +1,7 @@
 package de.flogehring.peelserver.impl.auth;
 
 import de.flogehring.peelserver.api.data.auth.AuthLinkRequest;
+import de.flogehring.peelserver.impl.monitoring.OperationMetrics;
 import jakarta.mail.internet.AddressException;
 import jakarta.mail.internet.InternetAddress;
 import lombok.RequiredArgsConstructor;
@@ -24,16 +25,14 @@ public class AuthLinkService {
     private final OneTimeTokenService tokens;
     private final MailSender mailSender;
     private final AuthProperties properties;
-    private final LoginAllowlist allowlist;
     private final OutboundMailBudget mailBudget;
+    private final OperationMetrics metrics;
     private final Map<String, Instant> emailRequests = new HashMap<>();
     private final Map<String, IpRequests> ipRequests = new HashMap<>();
 
     public void send(AuthLinkRequest request, String clientIp) {
         String email = normalizeEmail(request.email());
         checkRateLimit(email, clientIp);
-        // Keep the same response for unlisted addresses without sending mail or issuing a token.
-        if (!allowlist.permits(email)) return;
         mailBudget.reserve();
         var token = tokens.generate(new GenerateOneTimeTokenRequest(email, properties.tokenValidity()));
         String link = UriComponentsBuilder.fromUri(properties.publicBaseUrl()).replacePath("/login/confirm")
@@ -50,7 +49,9 @@ public class AuthLinkService {
                 + " minutes and share a single use.\nIf you did not request it, ignore this email.");
         try {
             mailSender.send(message);
+            metrics.dependency("smtp_login", null);
         } catch (MailException exception) {
+            metrics.dependency("smtp_login", OperationMetrics.Failure.SMTP_FAILED);
             // A failed delivery must not leave a usable token behind.
             tokens.consume(new OneTimeTokenAuthenticationToken(token.getTokenValue()));
             throw new AuthRequestException(503, "mail_unavailable", "The sign-in email could not be sent. Please try again later.");

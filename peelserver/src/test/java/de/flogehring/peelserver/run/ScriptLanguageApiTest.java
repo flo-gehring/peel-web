@@ -1,5 +1,6 @@
 package de.flogehring.peelserver.run;
 
+import de.flogehring.peelserver.impl.monitoring.OperationMetrics;
 import de.flogehring.peelserver.impl.run.*;
 import de.flogehring.peelserver.impl.scripts.PeelScriptService;
 import de.flogehring.peelserver.impl.auth.SecurityConfig;
@@ -27,10 +28,12 @@ class ScriptLanguageApiTest {
     @Autowired MockMvc mvc;
     @MockitoBean ProjectAccessService access;
     @MockitoBean SpringUserDetailService users;
+    @MockitoBean OperationMetrics metrics;
     final SpringUserDetails principal = new SpringUserDetails(new UserId("user"), new UserPersistenceData("user@example.test", "User"));
 
     @BeforeEach void setup() {
         when(access.active(any(), any(), any())).thenAnswer(call -> ((Supplier<?>) call.getArgument(2)).get());
+        when(metrics.measure(anyString(), any())).thenAnswer(call -> ((Supplier<?>) call.getArgument(1)).get());
     }
     @Test void analyzesDraftsWithExternalNamesAndAllowsEmptySource() throws Exception {
         mvc.perform(post("/api/scripts/analyze").with(user(principal)).with(csrf()).contentType("application/json")

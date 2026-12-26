@@ -1,0 +1,77 @@
+# Peel Web deployment
+
+For updates to an existing VPS, follow the [release runbook](../docs/RELEASE_ABLAUF.md). See the [C4 architecture views](../docs/ARCHITEKTUR.md) for service responsibilities and dependencies.
+
+Run these commands from the repository root. Docker Compose 2.24.4 or newer is needed for the local port override. Run one backend instance because sessions, the print executor and project locks are process-local. Run one worker instance per socket volume.
+
+## Build the images
+
+Follow the [release build instructions](../docs/RELEASE_ABLAUF.md#2-images-auf-einem-build-rechner-bauen-und-veröffentlichen) to build the handbook, frontend and backend. For a local rehearsal, stop after producing `frontend/dist` and a single `peelserver-*.jar` in `peelserver/build/libs`. The local override builds the Docker images from those outputs. The [backend README](../peelserver/README.md#production) also describes building with an adjacent Core checkout.
+
+## Local rehearsal
+
+After building the frontend and the JAR, copy `deploy/env.example` to `.env.local` and fill in three independent random hex passwords. Use these values for the other settings:
+
+```dotenv
+PEEL_HOST=localhost
+PEEL_CADDY_IMAGE=peel-web-caddy:local
+PEEL_BACKEND_IMAGE=peel-web-backend:local
+PEEL_MAIL_FROM=noreply@peel.test
+SPRING_MAIL_HOST=mailpit
+SPRING_MAIL_PORT=1025
+SPRING_MAIL_USERNAME=local
+SPRING_MAIL_PASSWORD=local
+```
+
+The local override builds the two application images and binds Caddy and Mailpit to loopback. The backend runs with the `prod` and `compose-local` profiles. The local profile permits plain SMTP to Mailpit when the public origin is HTTPS on `localhost`. Session cookies use the production security settings.
+
+```sh
+docker compose --env-file .env.local -p peel-web-local -f compose.prod.yaml -f compose.local.yaml config --quiet
+docker compose --env-file .env.local -p peel-web-local -f compose.prod.yaml -f compose.local.yaml up --build -d --wait
+```
+
+For HTTPS verification, create the `.deploy-local` directory and copy Caddy's local root certificate into it. You can import it into your browser or operating system trust store for the interactive login test.
+
+```sh
+docker compose --env-file .env.local -p peel-web-local -f compose.prod.yaml -f compose.local.yaml cp caddy:/data/caddy/pki/authorities/local/root.crt ./.deploy-local/caddy-root.crt
+curl --cacert ./.deploy-local/caddy-root.crt https://localhost/api/auth/csrf
+```
+
+On Windows use `curl.exe`. Open `https://localhost/login`, request a link for the test address and open it from `http://localhost:8025`. Use the same Compose flags with `down` to stop the local stack and retain its volumes. The local stack uses the same host ports and app subnet as production, so run it separately from the production stack.
+
+## VPS
+
+1. Point the public DNS hostname at the server. This Compose file binds Caddy to IPv4 by default. Publish an AAAA record only after configuring and verifying IPv6 ingress. Allow inbound TCP 80 and 443 for Caddy.
+2. Copy `deploy/env.example` to `.env.prod`. Set the hostname without a scheme, verified mail sender, external SMTP credentials for STARTTLS, independent random passwords, and the two application image references from the registry (prefer digests).
+3. Restrict `.env.prod` to the deployment operator (`chmod 600 .env.prod`). Compose passes these credentials to the relevant containers through their environment. Keep Docker access restricted and use `config --quiet` when validating so values are omitted from the output.
+4. Pull and start the production stack with the production file alone.
+
+   ```sh
+   docker compose --env-file .env.prod -f compose.prod.yaml config --quiet
+   docker compose --env-file .env.prod -f compose.prod.yaml pull
+   docker compose --env-file .env.prod -f compose.prod.yaml up -d --wait
+   ```
+
+MongoDB, SeaweedFS and the backend have no host ports. Caddy serves the Vue app and forwards `/api` to the backend, which trusts forwarded client IPs only from Caddy's fixed address. If you change the app subnet, update the Caddy address and the backend's proxy regex together.
+
+The production backend checks for authenticated SMTP, required STARTTLS and SMTP server identity verification at startup. Caddy omits request URLs and headers from its error logs. Tomcat access logging is disabled. MongoDB disables sampling of completed slow operations, whose diagnostic entries can include document and query payloads.
+
+MongoDB creates the app's `readWrite` account on first initialization of an empty volume. To rotate the app password, change it in MongoDB before recreating the backend with the new value. The health check verifies MongoDB access. Verify SMTP and object storage with a real sign-in and PDF print job.
+
+## Backups and restore
+
+Keep encrypted, off-host backups of MongoDB and the SeaweedFS data and metadata that hold the CSV and PDF objects. Keep the matching deployment configuration and a recovery copy of credentials and decryption keys outside the VPS. Preserve the Compose project name, release commit and image digests so you can recreate the deployment.
+
+Plan one consistent recovery point for both stores. For a simple backup, pause writes and let running print jobs finish before capturing both stores. Use a storage-supported consistent backup method for each store. Restore into an isolated deployment and verify sign-in, project membership, saved files and downloads of both CSV and PDF data. Record backup frequency and the time and data loss observed during the restore rehearsal. The [beta checklist](../docs/RELEASE_TASKS.md#checks-before-public-launch) tracks completion.
+
+## Monitoring
+
+Use the optional `compose.monitoring.yaml` overlay to run private Grafana and Prometheus. Set the alert recipient and initial Grafana password in the same `.env.prod` used for Peel. See the [VPS configuration reference](MONITORING_CONFIGURATION.md) for all files and variables, the SSH tunnel, test delivery and log lookup.
+
+## Execution worker
+
+Compose starts the backend and worker from the same image reference. Deploy and roll them back together. The backend authorizes requests, resolves project files, tracks print jobs and stores the PDF output. It sends PEEL execution, script analysis and block discovery, and PDF rendering to the worker through `/run/peel-worker/worker.sock`. The worker runs as UID 10002 with a read-only root filesystem, a temporary filesystem, no database or mail credentials, and no IP network connection.
+
+Compose starts with 1.5 CPUs, 1 GiB RAM and 192 processes or threads for the worker. Set `PEEL_WORKER_CPUS` and `PEEL_WORKER_RAM` in the Compose environment to fit the VPS. For changes to the existing PEEL execution settings, pass the `PEEL_EXECUTION_*` environment variables to the worker service. The worker exits if a compute request exceeds 60 seconds, and Compose restarts it. Work in progress on that worker can fail during the restart.
+
+Backend readiness checks MongoDB and is independent of the worker. During a worker outage, interactive compute requests return HTTP 503 and affected print jobs fail. Login and project access continue. To verify recovery on staging, stop the worker during a batch, check the failed status and project access, then start the worker and retry with a new print job. The socket volume is a small temporary filesystem shared by the two containers.

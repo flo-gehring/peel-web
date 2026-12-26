@@ -3,12 +3,14 @@ package de.flogehring.peelserver.impl.printjobs;
 import de.flogehring.peelserver.api.data.ProjectIdApi;
 import de.flogehring.peelserver.api.data.print.jobs.*;
 import de.flogehring.peelserver.api.services.PrintJobController;
+import de.flogehring.peelserver.impl.documenttemplates.Document;
 import de.flogehring.peelserver.impl.documenttemplates.DocumentId;
 import de.flogehring.peelserver.impl.documenttemplates.DocumentReferenceService;
 import de.flogehring.peelserver.impl.files.FileContent;
 import de.flogehring.peelserver.impl.files.ProjectFile;
 import de.flogehring.peelserver.impl.files.ProjectFileRepository;
 import de.flogehring.peelserver.impl.files.ProjectFileService;
+import de.flogehring.peelserver.impl.monitoring.OperationMetrics;
 import de.flogehring.peelserver.impl.filestorage.StorageService;
 import de.flogehring.peelserver.impl.project.ProjectAccessService;
 import de.flogehring.peelserver.impl.project.ProjectId;
@@ -39,6 +41,7 @@ public class PrintJobService implements PrintJobController {
     private final ProjectFileService files;
     private final ProjectAccessService projectAccess;
     private final ObjectProvider<BuildProperties> buildProperties;
+    private final OperationMetrics metrics;
 
     public PrintJobId initPrintJob(String projectId, PrintJobInitRequestDto request, SpringUserDetails user) {
         var project = new ProjectId(projectId);
@@ -112,13 +115,7 @@ public class PrintJobService implements PrintJobController {
             var job = requireJobAccess(id, user);
             var status = job.getPrintJobPersistenceData().status();
             if (status != PrintJobStatus.CREATED) return status;
-            var document = documents.findById(job.getPrintJobPersistenceData().documentId())
-                    .filter(value -> job.getProjectId().equals(value.projectId()) && value.content() instanceof FileContent.DocumentContent).orElseThrow(ProjectAccessService::notFound);
-            // Resolve and authorize before scheduling; the worker does not depend on a request SecurityContext.
-            var resolved = references.resolve(document);
-            if (job.getPrintJobPersistenceData().fileName() == null)
-                throw new IllegalArgumentException("Upload a CSV file before starting the print job");
-            storage.processFile(BUCKET_NAME, id, stream -> CsvInput.validate(stream, resolved));
+            var resolved = preparePrintJob(job);
             var build = buildProperties.getIfAvailable();
             if (build != null) {
                 job.recordExecutionVersions(build.getVersion(), build.get("peel-core-version"));
@@ -130,15 +127,38 @@ public class PrintJobService implements PrintJobController {
             } catch (TaskRejectedException exception) {
                 job.updateStatus(PrintJobStatus.CREATED);
                 jobs.save(job);
+                metrics.printStart("busy");
                 throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                         "Another print job is running. Try again shortly.", exception);
             } catch (RuntimeException exception) {
                 job.updateStatus(PrintJobStatus.FAILED);
                 jobs.save(job);
+                metrics.printStart("failed");
                 throw exception;
             }
+            metrics.printStart("accepted");
             return PrintJobStatus.CALCULATING;
         });
+    }
+
+    private Document preparePrintJob(PrintJobPersistence job) {
+        try {
+            var document = documents.findById(job.getPrintJobPersistenceData().documentId())
+                    .filter(value -> job.getProjectId().equals(value.projectId()) && value.content() instanceof FileContent.DocumentContent)
+                    .orElseThrow(ProjectAccessService::notFound);
+            // Resolve and authorize before scheduling; the worker does not depend on a request SecurityContext.
+            var resolved = references.resolve(document);
+            if (job.getPrintJobPersistenceData().fileName() == null) {
+                throw new IllegalArgumentException("Upload a CSV file before starting the print job");
+            }
+            storage.processFile(BUCKET_NAME, job.getId(), stream -> CsvInput.validate(stream, resolved));
+            return resolved;
+        } catch (RuntimeException exception) {
+            var failure = OperationMetrics.classify(exception);
+            metrics.printStart(failure.outcome);
+            metrics.failure("print_job_start", failure);
+            throw exception;
+        }
     }
 
     @Override

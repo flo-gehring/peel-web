@@ -1,5 +1,6 @@
 package de.flogehring.peelserver.impl.project;
 
+import de.flogehring.peelserver.impl.monitoring.OperationMetrics;
 import de.flogehring.peelserver.api.data.print.jobs.PrintJobStatus;
 import de.flogehring.peelserver.api.data.projects.ProjectManagementData.*;
 import de.flogehring.peelserver.impl.auth.AuthLinkService;
@@ -50,6 +51,7 @@ public class ProjectManagementService {
     private final OutboundMailBudget mailBudget;
     private final AuthProperties auth;
     private final ProjectProperties properties;
+    private final OperationMetrics metrics;
     private final SecureRandom random = new SecureRandom();
 
     public ProjectSettings settings(String id, SpringUserDetails user) {
@@ -345,7 +347,9 @@ public class ProjectManagementService {
         message.setText(body);
         try {
             mail.send(message);
+            metrics.dependency("smtp_invitation", null);
         } catch (MailException exception) {
+            metrics.dependency("smtp_invitation", OperationMetrics.Failure.SMTP_FAILED);
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "The email could not be sent. Please try again later.");
         }
     }

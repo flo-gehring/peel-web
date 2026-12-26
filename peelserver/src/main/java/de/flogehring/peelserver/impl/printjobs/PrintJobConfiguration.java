@@ -1,6 +1,9 @@
 package de.flogehring.peelserver.impl.printjobs;
 
 import de.flogehring.peelserver.api.data.print.jobs.PrintJobStatus;
+import de.flogehring.peelserver.impl.monitoring.OperationMetrics;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,7 +20,7 @@ import java.util.List;
 @EnableAsync
 class PrintJobConfiguration {
     @Bean
-    ThreadPoolTaskExecutor printJobExecutor() {
+    ThreadPoolTaskExecutor printJobExecutor(MeterRegistry meters) {
         var executor = new ThreadPoolTaskExecutor();
         executor.setCorePoolSize(1);
         executor.setMaxPoolSize(1);
@@ -25,18 +28,19 @@ class PrintJobConfiguration {
         executor.setThreadNamePrefix("print-job-");
         executor.setWaitForTasksToCompleteOnShutdown(true);
         executor.setAwaitTerminationSeconds(30);
+        Gauge.builder("peel.print.active", executor, ThreadPoolTaskExecutor::getActiveCount).register(meters);
         return executor;
     }
 
     @Bean
-    InitializingBean recoverInterruptedPrintJobs(MongoTemplate mongo) {
+    InitializingBean recoverInterruptedPrintJobs(MongoTemplate mongo, OperationMetrics metrics) {
         // Only one backend can run against this database. Any running job at startup
         // belonged to the previous process, which held its resolved inputs in memory.
-        return () -> mongo.updateMulti(
+        return () -> metrics.printInterrupted(mongo.updateMulti(
                 Query.query(Criteria.where("printJobPersistenceData.status")
                         .in(PrintJobStatus.CALCULATING, PrintJobStatus.PRINTING)),
                 new Update().set("printJobPersistenceData.status", PrintJobStatus.FAILED)
                         .set("printJobPersistenceData.fileIds", List.of()),
-                PrintJobPersistence.class);
+                PrintJobPersistence.class).getModifiedCount());
     }
 }

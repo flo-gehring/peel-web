@@ -1,8 +1,5 @@
 package de.flogehring.peelserver.api.services;
 
-import de.flogehring.peel.analysis.DiagnosticSeverity;
-import de.flogehring.peel.core.lang.BlockCatalog;
-import de.flogehring.peelserver.impl.run.PeelExecutionService;
 import de.flogehring.peelserver.api.data.files.FileData.CreateFile;
 import de.flogehring.peelserver.api.data.files.FileData.FileSummary;
 import de.flogehring.peelserver.api.data.files.FileData.UpdateFile;
@@ -51,16 +48,7 @@ public class ProjectFileController {
         var file = files.get(projectId, fileId, user);
         if (!(file.content() instanceof FileContent.ScriptContent script))
             throw new IllegalArgumentException("Block selection requires a script");
-        if (!script.source().isBlank()) {
-            var diagnostics = analysis.analyze(new de.flogehring.peelserver.api.data.scripts.AnalyzeRequest(
-                    new de.flogehring.peelserver.api.data.ProjectIdApi(projectId), script.source(), script.expectedBindings()))
-                    .diagnostics().stream().filter(diagnostic -> diagnostic.severity() == DiagnosticSeverity.ERROR).toList();
-            if (!diagnostics.isEmpty()) throw new IllegalArgumentException(diagnostics.getFirst().message());
-        }
-        var program = PeelExecutionService.parseScript(script.source());
-        return BlockCatalog.analyze(program).blocks().stream()
-                .map(block -> new de.flogehring.peelserver.api.data.scripts.BlockDefinition(
-                        block.name(), block.parentName(), block.reachableBlocks())).toList();
+        return analysis.blocks(script.source(), script.expectedBindings());
     }
 
     @GetMapping

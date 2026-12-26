@@ -1,6 +1,4 @@
-# Konzept: Projektmanagement
-
-Status: Implementiert. Die Verwaltungsseite ist über „Manage“ in der Projektübersicht und „Project settings“ im Arbeitsbereich erreichbar.
+# Projektmanagement
 
 ## Oberfläche und Rechte
 
@@ -66,7 +64,7 @@ Laufende Druckaufträge dürfen nach dem Archivieren fertig werden. Solange ein 
 
 Löschen ist nur für archivierte Projekte möglich. Die Oberfläche verlangt die Eingabe des Projektnamens zur Bestätigung und erklärt den endgültigen Datenverlust.
 
-Entfernt werden das Projekt, seine Skripte, Dokumentvorlagen, Render-Konfigurationen, Druckaufträge und zugehörigen Einladungen sowie hochgeladene CSV- und erzeugte PDF-Dateien in MinIO. Archivieren allein löscht keine Inhalte oder Ergebnisse.
+Entfernt werden das Projekt, seine Skripte, Dokumentvorlagen, Render-Konfigurationen, Druckaufträge und zugehörigen Einladungen sowie hochgeladene CSV- und erzeugte PDF-Dateien im S3-Objektspeicher. Archivieren allein löscht keine Inhalte oder Ergebnisse.
 
 Die Löschung darf erst als erfolgreich gemeldet werden, wenn die zugehörigen Datenbankeinträge und Dateien entfernt sind. Ein Hintergrundauftrag darf nach erfolgreicher Löschung keine Daten oder Dateien neu erzeugen.
 
@@ -84,7 +82,7 @@ Die Endpunkte liegen unter `/api/projects/{id}/settings`, `/members`, `/invitati
 
 Änderungen, Ausführungsstarts und Lebenszyklusaktionen werden innerhalb der aktuellen einzelnen Backend-Instanz über dieselbe Projekt-Sperre koordiniert. Ein Druckauftrag erhält den Status `CALCULATING` bereits vor der asynchronen Übergabe. Dadurch kann eine Löschung keinen gerade gestarteten Auftrag übersehen. Bereits laufende Aufträge dürfen nach dem Archivieren fertig werden. Alle neuen Änderungen, Uploads, Vorschauen und Ausführungen sind serverseitig gesperrt. Freie Skriptausführungen enthalten dafür ebenfalls den Projektkontext.
 
-Die Löschung setzt zunächst den dauerhaften Zustand `DELETING`. Danach werden CSVs, PDFs und auch nicht mehr im Ergebnisverzeichnis verzeichnete PDF-Teilergebnisse der Projektaufträge aus MinIO entfernt. Erst danach werden Inhalte, Aufträge, Einladungen und zuletzt das Projekt aus MongoDB gelöscht. Bei Fehlern bleibt die Zuordnung für einen erneuten Löschversuch erhalten. Die Verwaltungsseite zeigt dem Eigentümer dafür „Retry permanent deletion“ an; andere Zugriffe auf das Projekt sind gesperrt.
+Die Löschung setzt zunächst den dauerhaften Zustand `DELETING`. Danach werden CSVs, PDFs und auch nicht mehr im Ergebnisverzeichnis verzeichnete PDF-Teilergebnisse der Projektaufträge aus dem Objektspeicher entfernt. Erst danach werden Inhalte, Aufträge, Einladungen und zuletzt das Projekt aus MongoDB gelöscht. Bei Fehlern bleibt die Zuordnung für einen erneuten Löschversuch erhalten. Die Verwaltungsseite zeigt dem Eigentümer dafür "Retry permanent deletion" an; andere Zugriffe auf das Projekt sind gesperrt.
 
 Die Koordination der laufenden Operationen gilt für **eine Backend-Instanz**. Ein Betrieb mit mehreren gleichzeitig schreibenden Backend-Instanzen benötigt vorher eine gemeinsame Sperr-/Transaktionsstrategie. Einladungen, Zustände und Übertragungsanfragen selbst sind persistent; ein Serverneustart verliert sie nicht. Für das Vorproduktionssystem ist keine Datenmigration enthalten.
 

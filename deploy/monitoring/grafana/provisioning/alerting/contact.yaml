@@ -1,0 +1,10 @@
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: Peel operator
+    receivers:
+      - uid: peel-operator-email
+        type: email
+        settings:
+          addresses: $PEEL_ALERT_EMAIL
