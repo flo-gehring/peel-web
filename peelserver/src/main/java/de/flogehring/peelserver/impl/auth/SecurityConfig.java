@@ -128,7 +128,7 @@ public class SecurityConfig {
         return http.build();
     }
 
-    private static void writeError(
+    static void writeError(
             ObjectMapper mapper,
             HttpServletResponse response,
             int status,

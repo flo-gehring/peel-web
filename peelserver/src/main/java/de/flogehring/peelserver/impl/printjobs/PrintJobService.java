@@ -1,8 +1,11 @@
 package de.flogehring.peelserver.impl.printjobs;
 
 import de.flogehring.peelserver.api.data.ProjectIdApi;
+import de.flogehring.peelserver.api.data.auth.ApiTokenData.Scope;
+import de.flogehring.peelserver.api.data.files.FileData.FileSummary;
 import de.flogehring.peelserver.api.data.print.jobs.*;
 import de.flogehring.peelserver.api.services.PrintJobController;
+import de.flogehring.peelserver.impl.auth.ApiTokenPrincipal;
 import de.flogehring.peelserver.impl.documenttemplates.Document;
 import de.flogehring.peelserver.impl.documenttemplates.DocumentId;
 import de.flogehring.peelserver.impl.documenttemplates.DocumentReferenceService;
@@ -45,7 +48,7 @@ public class PrintJobService implements PrintJobController {
 
     public PrintJobId initPrintJob(String projectId, PrintJobInitRequestDto request, SpringUserDetails user) {
         var project = new ProjectId(projectId);
-        return projectAccess.active(project, user.getUserId(), () -> {
+        return projectAccess.active(project, user, () -> {
             var document = files.requireFile(project, request.documentId().id());
             if (!(document.content() instanceof FileContent.DocumentContent)) throw ProjectAccessService.notFound();
             var id = new PrintJobId(UUID.randomUUID().toString());
@@ -55,12 +58,18 @@ public class PrintJobService implements PrintJobController {
     }
 
     public ProjectPrintJobs projectJobs(String projectId, SpringUserDetails user) {
-        var project = projectAccess.requireProjectAccess(new ProjectId(projectId), user.getUserId());
+        var id = new ProjectId(projectId);
+        var project = projectAccess.requireProjectAccess(id, user);
         var summaries = jobs.findByProjectId(new ProjectId(projectId)).stream().map(this::summary)
                 .sorted(Comparator.comparing(PrintJobSummary::createdAt, Comparator.nullsLast(Comparator.reverseOrder()))
                         .thenComparing(job -> job.printJobId().id())).toList();
         var byDocument = summaries.stream().collect(Collectors.groupingBy(job -> job.documentId().id()));
-        var existing = files.list(projectId, "document", user).stream()
+        var visibleDocuments = user instanceof ApiTokenPrincipal token && !token.has(Scope.DOCUMENTS_READ)
+                ? documents.findAllById(byDocument.keySet()).stream()
+                    .filter(file -> file.projectId().equals(id) && file.content() instanceof FileContent.DocumentContent)
+                    .map(FileSummary::of).toList()
+                : files.list(projectId, "document", user);
+        var existing = visibleDocuments.stream()
                 .sorted(Comparator.comparing(file -> file.name().toLowerCase(Locale.ROOT)))
                 .map(file -> new ProjectPrintJobs.DocumentJobs(file.id(), file.name(), byDocument.getOrDefault(file.id(), List.of()))).toList();
         var existingIds = existing.stream().map(ProjectPrintJobs.DocumentJobs::documentId).collect(Collectors.toSet());
@@ -73,7 +82,7 @@ public class PrintJobService implements PrintJobController {
     }
 
     public ProjectPrintJobDetails details(String projectId, String id, SpringUserDetails user) {
-        var project = projectAccess.requireProjectAccess(new ProjectId(projectId), user.getUserId());
+        var project = projectAccess.requireProjectAccess(new ProjectId(projectId), user);
         var job = jobs.findById(id).filter(value -> value.getProjectId().id().equals(projectId)).orElseThrow(ProjectAccessService::notFound);
         var currentDocument = documents.findById(job.getPrintJobPersistenceData().documentId())
                 .filter(file -> file.projectId().equals(job.getProjectId()) && file.content() instanceof FileContent.DocumentContent);
@@ -88,7 +97,7 @@ public class PrintJobService implements PrintJobController {
 
     @Override
     public void uploadFile(String id, MultipartFile file, SpringUserDetails user) throws IOException {
-        projectAccess.active(requireJobAccess(id, user).getProjectId(), user.getUserId(), () -> {
+        projectAccess.active(requireJobAccess(id, user).getProjectId(), user, () -> {
             var job = requireJobAccess(id, user);
             if (job.getPrintJobPersistenceData().status() != PrintJobStatus.CREATED)
                 throw new IllegalArgumentException("CSV can only be replaced before the print job starts");
@@ -111,7 +120,7 @@ public class PrintJobService implements PrintJobController {
 
     @Override
     public PrintJobStatus runPrintJob(String id, SpringUserDetails user) {
-        return projectAccess.active(requireJobAccess(id, user).getProjectId(), user.getUserId(), () -> {
+        return projectAccess.active(requireJobAccess(id, user).getProjectId(), user, () -> {
             var job = requireJobAccess(id, user);
             var status = job.getPrintJobPersistenceData().status();
             if (status != PrintJobStatus.CREATED) return status;
@@ -177,7 +186,7 @@ public class PrintJobService implements PrintJobController {
 
     private PrintJobPersistence requireJobAccess(String id, SpringUserDetails user) {
         var job = jobs.findById(id).orElseThrow(ProjectAccessService::notFound);
-        projectAccess.requireProjectAccess(job.getProjectId(), user.getUserId());
+        projectAccess.requireProjectAccess(job.getProjectId(), user);
         return job;
     }
 }

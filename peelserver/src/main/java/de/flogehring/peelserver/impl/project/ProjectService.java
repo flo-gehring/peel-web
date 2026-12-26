@@ -7,6 +7,7 @@ import de.flogehring.peelserver.api.data.renderconfig.RenderConfigurationSummary
 import de.flogehring.peelserver.api.data.scripts.ScriptSummaryResponse;
 import de.flogehring.peelserver.api.data.template.DocumentTemplateSummaryResponse;
 import de.flogehring.peelserver.api.services.ProjectController;
+import de.flogehring.peelserver.impl.auth.ApiTokenPrincipal;
 import de.flogehring.peelserver.impl.files.ProjectFileService;
 import de.flogehring.peelserver.impl.users.SpringUserDetails;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +26,11 @@ public class ProjectService implements ProjectController {
 
     @Override
     public List<ProjectSummary> listProjects(SpringUserDetails springUserDetails) {
-        return projectRepository.findAccessibleByUser(springUserDetails.getUserId())
+        var projects = springUserDetails instanceof ApiTokenPrincipal token
+                ? projectRepository.findAccessibleById(token.projectId().id(), token.getUserId()).stream()
+                    .filter(project -> project.getState() != ProjectState.DELETING).toList()
+                : projectRepository.findAccessibleByUser(springUserDetails.getUserId());
+        return projects
                 .stream()
                 .filter(project -> project.getState() != ProjectState.DELETING || projectAccess.isOwner(project, springUserDetails.getUserId()))
                 .map(project -> new ProjectSummary(
@@ -49,7 +54,7 @@ public class ProjectService implements ProjectController {
 
     @Override
     public ProjectData getProject(String projectId, SpringUserDetails springUserDetails) {
-        ProjectPersistence projectPersistence = projectAccess.requireProjectAccess(new ProjectId(projectId), springUserDetails.getUserId());
+        ProjectPersistence projectPersistence = projectAccess.requireProjectAccess(new ProjectId(projectId), springUserDetails);
         var summaries = files.list(projectId, null, springUserDetails);
         return new ProjectData(new ProjectIdApi(projectId), projectPersistence.getPersistenceData().projectName(), projectPersistence.getState(),
                 summaries.stream().filter(file -> file.type().equals("script")).map(file -> new ScriptSummaryResponse(file.id(), file.name())).toList(),

@@ -35,7 +35,7 @@ export default defineConfig({
       { text: 'PEEL Core', collapsed: false, items: pages('core', {
         syntax: 'Syntax', werte: 'Datentypen', operatoren: 'Operatoren',
         variablen: 'Variablen', kontrollfluss: 'Kontrollfluss', funktionen: 'Funktionen',
-        bloecke: 'Benannte Blöcke', trace: 'Berechnungs-Trace'
+        bloecke: 'Benannte Blöcke', trace: 'Berechnungs-Trace', agenten: 'PEEL für KI-Agenten'
       }) }
     ],
     outline: { label: 'Auf dieser Seite', level: [2, 3] },

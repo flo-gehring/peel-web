@@ -6,7 +6,7 @@ Status: Implementiert. Die Regeln werden serverseitig in den Ressourcen-Services
 
 Jeder API-Zugriff auf gespeicherte Inhalte wird anhand des angemeldeten Benutzers und des zugehörigen Projekts geprüft. Eine gefilterte Projektübersicht ersetzt diese Prüfung nicht: Auch direkte Aufrufe mit fremden Ressourcen-IDs müssen geschützt sein.
 
-Die Benutzer-ID stammt aus der serverseitigen Session. Für aktive Projekte dürfen Eigentümer und Mitglieder die Projektinhalte lesen, erstellen, bearbeiten und löschen. Die Admin-Rolle erweitert die Einladungsrechte bei gleichen Inhaltsrechten. Die vollständige Rollenmatrix und die Regeln für archivierte Projekte stehen in der [Projektverwaltung](PROJECT_MANAGEMENT.md).
+Die Benutzer-ID stammt aus der serverseitigen Session oder einem geprüften [persönlichen API-Token](API_TOKENS.md). Für aktive Projekte dürfen Eigentümer und Mitglieder die Projektinhalte lesen, erstellen, bearbeiten und löschen. Ein API-Token beschränkt den Zugriff auf ein Projekt und gewählte Aktionen. Die Admin-Rolle erweitert die Einladungsrechte bei gleichen Inhaltsrechten. Die vollständige Rollenmatrix und die Regeln für archivierte Projekte stehen in der [Projektverwaltung](PROJECT_MANAGEMENT.md).
 
 ## Prüfungen
 
@@ -20,7 +20,7 @@ Die Benutzer-ID stammt aus der serverseitigen Session. Für aktive Projekte dür
 
 Eine kleine gemeinsame Berechtigungsprüfung im Backend bündelt die Projektregeln. Die bestehenden Services wenden sie vor Ausgabe, Seiteneffekten und Dateioperationen an. Die Regeln gelten unabhängig vom Frontend.
 
-Ohne Anmeldung antwortet die API mit `401`. Nicht vorhandene und für den Benutzer unsichtbare Ressourcen liefern einheitlich `404`, damit fremde IDs nicht bestätigt werden. Unzulässige Verknüpfungen werden ohne Offenlegung fremder Inhalte abgelehnt.
+Ohne Anmeldung antwortet die API mit `401`. Nicht vorhandene und für den Benutzer unsichtbare Ressourcen liefern einheitlich `404`, damit fremde IDs nicht bestätigt werden. Unzulässige Verknüpfungen werden ohne Offenlegung fremder Inhalte abgelehnt. Fehlende Tokenrechte für eine Aktion liefern `403`. Das bestehende JSON-Fehlerformat wird weiterverwendet.
 
 ## Technischer Ablauf und Performance
 
