@@ -6,16 +6,7 @@ Run these commands from the repository root. Docker Compose 2.24.4 or newer is n
 
 ## Build the images
 
-Run `npm ci` and `npm run build` in `handbook/`, then run the same commands in `frontend/`. The handbook build writes to `frontend/public/hilfe` so Vite includes it in the frontend image. Set `PEEL_CORE_VERSION` and `PEEL_WEB_VERSION` for the handbook build to match the release.
-
-In `peelserver/`, run `./gradlew clean bootJar -PpeelVersion=0.1.0-beta -PpeelRepositoryUrl=https://maven.pkg.github.com/flo-gehring/peel -PreleaseVersion=<app-version>` (use `gradlew.bat` on Windows). See the [backend README](../peelserver/README.md#production) for Maven package credentials and the local Core build option.
-
-For a release, package these outputs in CI or on a build machine. Use the following build inputs and push the images to your registry. The backend context must contain exactly one `peelserver-*.jar` from `bootJar`.
-
-```sh
-docker build -f deploy/Caddy.Dockerfile -t <registry>/peel-web-caddy:<app-version> frontend/dist
-docker build -f deploy/Backend.Dockerfile -t <registry>/peel-web-backend:<app-version> peelserver/build/libs
-```
+Follow the [release build instructions](../docs/RELEASE_ABLAUF.md#2-images-auf-einem-build-rechner-bauen-und-veröffentlichen) to build the handbook, frontend and backend. For a local rehearsal, stop after producing `frontend/dist` and a single `peelserver-*.jar` in `peelserver/build/libs`. The local override builds the Docker images from those outputs. The [backend README](../peelserver/README.md#production) also describes building with an adjacent Core checkout.
 
 ## Local rehearsal
 
@@ -65,7 +56,13 @@ MongoDB, SeaweedFS and the backend have no host ports. Caddy serves the Vue app 
 
 The production backend checks for authenticated SMTP, required STARTTLS and SMTP server identity verification at startup. Caddy omits request URLs and headers from its error logs. Tomcat access logging is disabled. MongoDB disables sampling of completed slow operations, whose diagnostic entries can include document and query payloads.
 
-MongoDB creates the app's `readWrite` account on first initialization of an empty volume. To rotate the app password, change it in MongoDB before recreating the backend with the new value. The database and object store use named volumes. Keep off-host backups and rehearse recovery before public launch. The health check verifies MongoDB access. Verify SMTP and object storage with a real sign-in and PDF print job.
+MongoDB creates the app's `readWrite` account on first initialization of an empty volume. To rotate the app password, change it in MongoDB before recreating the backend with the new value. The health check verifies MongoDB access. Verify SMTP and object storage with a real sign-in and PDF print job.
+
+## Backups and restore
+
+Keep encrypted, off-host backups of MongoDB and the SeaweedFS data and metadata that hold the CSV and PDF objects. Keep the matching deployment configuration and a recovery copy of credentials and decryption keys outside the VPS. Preserve the Compose project name, release commit and image digests so you can recreate the deployment.
+
+Plan one consistent recovery point for both stores. For a simple backup, pause writes and let running print jobs finish before capturing both stores. Use a storage-supported consistent backup method for each store. Restore into an isolated deployment and verify sign-in, project membership, saved files and downloads of both CSV and PDF data. Record backup frequency and the time and data loss observed during the restore rehearsal. The [beta checklist](../docs/RELEASE_TASKS.md#checks-before-public-launch) tracks completion.
 
 ## Monitoring
 

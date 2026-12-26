@@ -50,7 +50,7 @@ become syntax diagnostics or disable local syntax colors.
 
 ## HTTP API
 
-`POST /api/scripts/analyze` replaces GET validation. The body contains
+`POST /api/scripts/analyze` validates source and provides editor analysis. The body contains
 `projectId: { id }`, `script` and `expectedBindings`. Analysis requires project
 access and accepts empty or unfinished source. It returns symbols, occurrences,
 scopes and diagnostics. All ranges are zero-based UTF-16 offsets with exclusive
@@ -97,5 +97,5 @@ mapping and historical snapshots at job creation are outside this version.
   transport. It verified Ctrl+Space, semantic colors and the input form; separate
   backend tests exercise the real analyzer and request handling.
 
-Both repositories are needed. The existing Gradle composite build uses the
-adjacent PEEL checkout. Core changes must be integrated along with the web changes.
+During Core development, the Gradle composite build uses the adjacent PEEL checkout.
+Release builds use a published Core artifact. [Backend build setup](../README.md#production)

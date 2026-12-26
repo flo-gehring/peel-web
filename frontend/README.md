@@ -1,54 +1,20 @@
-# frontend
+# PEEL WEB Frontend
 
-## PEEL-Handbuch
+Das Frontend verwendet Vue 3, TypeScript und Vite. Der [Backend-Entwicklungsstart](../peelserver/README.md#local-development-email-sign-in) beschreibt Anmeldung und Test-E-Mails mit Mailpit. Vite leitet `/api` an `http://host.docker.internal:8080` weiter.
 
-Vor dem ersten Start und vor dem Frontend-Build das [Handbuch](../docs/HANDBUCH.md)
-mit `npm --prefix ../handbook ci` und `npm --prefix ../handbook run build` bereitstellen.
-Vite übernimmt die statischen Seiten aus `public/hilfe/`.
-
-This template should help get you started developing with Vue 3 in Vite.
-
-## Recommended IDE Setup
-
-[VS Code](https://code.visualstudio.com/) + [Vue (Official)](https://marketplace.visualstudio.com/items?itemName=Vue.volar) (and disable Vetur).
-
-## Recommended Browser Setup
-
-- Chromium-based browsers (Chrome, Edge, Brave, etc.):
-  - [Vue.js devtools](https://chromewebstore.google.com/detail/vuejs-devtools/nhdogjmejiglipccpnnnanhbledajbpd)
-  - [Turn on Custom Object Formatter in Chrome DevTools](http://bit.ly/object-formatters)
-- Firefox:
-  - [Vue.js devtools](https://addons.mozilla.org/en-US/firefox/addon/vue-js-devtools/)
-  - [Turn on Custom Object Formatter in Firefox DevTools](https://fxdx.dev/firefox-devtools-custom-object-formatters/)
-
-## Type Support for `.vue` Imports in TS
-
-TypeScript cannot handle type information for `.vue` imports by default, so we replace the `tsc` CLI with `vue-tsc` for type checking. In editors, we need [Volar](https://marketplace.visualstudio.com/items?itemName=Vue.volar) to make the TypeScript language service aware of `.vue` types.
-
-## Customize configuration
-
-See [Vite Configuration Reference](https://vite.dev/config/).
-
-## Project Setup
+Aus `frontend/` mit Node.js 24 und npm ausführen.
 
 ```sh
-npm install
-```
-
-### Compile and Hot-Reload for Development
-
-```sh
+npm ci
 npm run dev
 ```
 
-### Type-Check, Compile and Minify for Production
+Für die integrierte Hilfe vorab das [Handbuch bauen](../docs/HANDBUCH.md#lokal-starten). Vite übernimmt die erzeugten Dateien aus `public/hilfe/`.
 
 ```sh
+npm test
 npm run build
-```
-
-### Lint with [ESLint](https://eslint.org/)
-
-```sh
 npm run lint
 ```
+
+`npm run build` enthält die Vue-Typprüfung und den Vite-Produktionsbuild. Für die Typprüfung allein verwende `npm run type-check`. [Übersetzungen pflegen](src/i18n/README.md) · [VPS-Release](../docs/RELEASE_ABLAUF.md)

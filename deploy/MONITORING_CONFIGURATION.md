@@ -52,13 +52,24 @@ ssh -N -L 127.0.0.1:3000:127.0.0.1:3000 <ssh-ziel>
 
 1. Als `admin` anmelden und im Grafana-Dashboard prüfen, dass das Backend erreichbar ist und Readiness-Daten vorliegen.
 2. Im E-Mail-Kontaktpunkt eine Testbenachrichtigung auslösen und im Posteingang prüfen. Beim Staging-Test zusätzlich einen echten Alarm und die Entwarnung prüfen. Die Regeln heißen `Peel backend unavailable`, `Peel MongoDB unavailable` und `Peel repeated infrastructure errors`.
-3. Einen Skriptlauf, eine PDF-Vorschau und einen Print Job ausführen. Nach dem nächsten Messintervall die Ergebnisse kontrollieren. Für Details zu einer Incident- oder Job-ID die Logs von Backend und Worker ansehen.
+3. Einen Skriptlauf, eine PDF-Vorschau und einen Print Job ausführen. Nach dem nächsten Messintervall die Ergebnisse kontrollieren. Ein Batch mit mehreren PDFs soll als ein Job-Abschluss erscheinen. Die gerenderten Batch-Zeilen zählen nicht als interaktive Vorschauen. Für Details zu einer Request-, Incident- oder Job-ID die Logs von Backend und Worker ansehen.
 
 ```sh
 docker compose --env-file .env.prod -f compose.prod.yaml -f compose.monitoring.yaml logs --since 30m backend worker
 ```
 
 Grafana sendet über denselben externen SMTP-Relay wie Peel. Bei einem Ausfall dieses Relays kann eine Alarmmail über den gemeinsamen Versandweg ausbleiben. Bei einem vollständigen VPS-Ausfall kann das lokale Grafana ebenfalls keine Mail versenden.
+
+## Dashboard und Alarme einordnen
+
+| Ansicht | Was sie beantwortet |
+| --- | --- |
+| Backend und MongoDB | Kann Prometheus das Backend erreichen, und meldet der Readiness-Check eine erreichbare Datenbank? Worker, S3 und SMTP werden getrennt beobachtet. |
+| Skriptläufe und PDF-Vorschauen | Wie viele interaktive Vorgänge laufen, wie lange dauern sie und mit welchem Ergebnis enden sie? |
+| Druckaufträge | Werden Starts angenommen oder wegen belegter Kapazität abgewiesen? Ist der Ausführungsslot belegt, und welche Jobs waren erfolgreich, fehlgeschlagen oder beim Neustart unterbrochen? |
+| Ursachen und Abhängigkeiten | Häufen sich Fehler beim Worker, Rendern, S3-Zugriff oder SMTP-Versand? Bei SMTP zeigt die Messung, ob der Relay die Nachricht angenommen hat. Den Posteingang separat prüfen. |
+
+Prometheus erfasst die Metriken alle 30 Sekunden, mit bis zu 14 Tagen Aufbewahrung und einem Speicherlimit von 512 MB für persistierte Metrikblöcke. Grafana alarmiert nach fünf Minuten Backend- oder MongoDB-Ausfall sowie bei mindestens drei erfassten Infrastrukturfehlern derselben Ursache innerhalb von zehn Minuten. Wenig oder kein Verkehr begrenzt die Aussagekraft der Rate. Für den Status eines einzelnen Druckauftrags ist die Anwendung maßgeblich; die Logs liefern technische Details. Request- und Job-IDs gehören in die Logs, während Metriken nach Vorgang, Ergebnis und stabilen Fehlercodes gruppiert sind. [Alarmregeln](monitoring/grafana/provisioning/alerting/rules.yaml) · [Compose-Einstellungen](../compose.monitoring.yaml)
 
 ## Empfänger ändern
 

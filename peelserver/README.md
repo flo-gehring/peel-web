@@ -24,13 +24,7 @@ When launching `PeelserverApplication` from IntelliJ, set **Active profiles** to
 configuration (or set `SPRING_PROFILES_ACTIVE=dev`). Without this profile, configure SMTP and the public origin
 explicitly; otherwise Spring cannot create the mail sender required by the sign-in flow.
 
-Start the frontend in another terminal:
-
-```powershell
-cd frontend
-npm install
-npm run dev
-```
+Start the [frontend](../frontend/README.md) in another terminal.
 
 Open `http://localhost:5173/login`, request a link for any test email address, and open the message at
 `http://localhost:8025`. Mailpit captures local SMTP mail; it does not deliver it to a real inbox.
@@ -155,48 +149,11 @@ loads its bundled stylesheet and skips image resources. In production, the
 worker runs analysis and PDF layout and restarts if a compute request takes
 longer than 60 seconds.
 
-## Project files
+## Project and file contracts
 
-Scripts, render configurations and document templates share one typed file model,
-MongoDB collection and CRUD API under `/api/projects/{projectId}/files`. Creation
-uses a client-generated UUID and starts at version 0; it never overwrites an
-existing file. Updates and deletion require the last acknowledged version.
-An identical update succeeds without writing even when its expected version is
-stale. Otherwise concurrent changes return `409` and drafts remain available.
-
-The explorer supports common name/description editing, creation retries, protected
-deletion and explicit reloading of the server version. Run, preview and print
-operations resolve references from the same collection. Old CRUD endpoints and
-collections are no longer used. There is no migration: recreate development
-contents as needed; this change does not automatically delete old data.
-See [FILE_MANAGEMENT.md](docs/FILE_MANAGEMENT.md) for request semantics, concurrency
-scope, indexes and verification, and [DATA_MODEL.md](docs/DATA_MODEL.md).
-
-## Project management
-
-Print jobs now live inside their project under `/projects/{projectId}/print-jobs`,
-grouped by document template. Jobs for deleted templates remain separately available.
-Create a job from a document's Printer button or its group in the project overview;
-unsaved document changes must be saved successfully first. Upload CSV and start the
-job on its detail page. See [PRINT_JOBS.md](docs/PRINT_JOBS.md) for routes, grouping,
-historical names, missing metadata in older jobs, and execution semantics.
-
-Open the **Settings** gear on a project in the overview or beside its name in the workspace header. Owners and members can edit
-the name and description of active projects. Owners can grant/revoke admin rights, remove members, archive/restore,
-and permanently delete archived projects. Admins can invite members, resend invitations, and revoke invitations;
-they cannot appoint admins. Invitations work for registered and unregistered email addresses and require explicit
-acceptance after email sign-in. The inviter receives no registration-status information.
-Pending invitations also appear on the start page with the project name, inviter and expiry date. Recipients can
-explicitly accept or decline there; accepting refreshes their project list. Email invitation links remain available.
-
-Ownership transfers require typing the recipient's email and `TRANSFER <project name>`. The recipient must already
-be a member and must explicitly accept; they may decline, and the owner may withdraw. On acceptance the former owner
-becomes an admin. Invitations and transfers expire after seven days by default.
-
-Archived projects remain readable and downloadable; edits, uploads, previews and new runs are blocked. Use the
-overview filter to find archived projects. Deletion requires typing the project name and waits for running jobs.
-Failed object cleanup can be retried from settings. See [PROJECT_MANAGEMENT.md](docs/PROJECT_MANAGEMENT.md) for the
-single-backend-instance concurrency scope, persistent cleanup state, API routes and test coverage.
+- [Project management](docs/PROJECT_MANAGEMENT.md) covers membership, invitations, transfers, archiving and deletion.
+- [File management](docs/FILE_MANAGEMENT.md) describes the shared file model, CRUD API, version checks and references.
+- [Document rendering](docs/STRUCTURED_DOCUMENTS.md) and [print jobs](docs/PRINT_JOBS.md) cover template resolution, execution, downloads and recovery.
 
 ### Authentication checks and generated types
 

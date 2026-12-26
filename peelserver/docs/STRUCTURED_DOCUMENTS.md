@@ -128,21 +128,17 @@ ebenfalls eingesetzte Werte. Bereits aufgelöste Einzelwerte/Selektoren werden
 ohne redundantes `Wert = Wert` dargestellt; Rundung betrifft nur die Ausgabe.
 Unbenannte Blöcke und alle aufgezeichneten Schleifendurchläufe werden beim Rendern
 eines übergeordneten Blocks berücksichtigt. Die ausführliche Darstellung zeigt
-auch aufgezeichnete Funktionskörper. Rundung betrifft nur die Darstellung.
+auch aufgezeichnete Funktionskörper.
 Vorschau und Print Jobs verwenden dieselbe HTML-/OpenPDF-Pipeline.
 
-## Prüfungen
-
-- Kern: `./gradlew.bat test` im benachbarten `peel`-Repository.
-- Server: `TableDocumentTest`, `StructuredDocumentTest`, `ExpressionRendererTest`, `ProjectFileTest`,
-  `ProjectAuthorizationTest`, `ProjectPrintJobsTest`, `ProjectPrintJobCompletionTest`.
-- `DocumentOpenApiTest` exportiert den aktuellen Vertrag nach `build/openapi.json`.
-- Frontend: Tiptap-Roundtrip, echte Vue-Node-Views, Dokument-/Datei-Lifecycle,
-  Vorschau-Request-Zuordnung, Typprüfung und Produktionsbuild.
+## Tabellen aus Wiederholungen
 
 Tabellen bearbeiten eine Musterzeile mit einer oder mehreren Spalten. Zellen
 enthalten Absätze mit Text/Inline-Werten oder Berechnungsbausteine. Deren relative
-Quelle bezieht sich auf das konkrete Zeilen-Vorkommen. Tabellen dürfen innerhalb
+Quelle bezieht sich auf das konkrete Zeilen-Vorkommen. Eine Zelle kann über die
+Quelle „Skript“ auch einen skriptweiten Wert anzeigen. Die Zeilenfolge entspricht
+der Trace-Reihenfolge. Spalten können im Editor verschoben, ausgerichtet oder
+entfernt werden. Mindestens eine Spalte bleibt erhalten. Tabellen dürfen innerhalb
 freier Wiederholungen stehen; verschachtelte Tabellen, Zellverbindungen und freie
 Wiederholungen in Zellen sind nicht erlaubt. Bei null Treffern wird die gesamte
 Tabelle ausgelassen und eine Warnung ausgegeben. Fehlerpfade enthalten Zeile und Spalte.
@@ -152,6 +148,11 @@ Folgeseiten und hält normale Zeilen möglichst zusammen. Überhohe Zeilen könn
 über Seiten umbrechen. Die Tests prüfen Kopfzeilen und vollständigen Text auch
 in mehrseitigen Tabellen und überhohen Zellen.
 
-Eigene Nutzerbausteine, freie Selektorausdrücke, Summenzeilen und Gruppierung
-sind nicht Bestandteil dieses Umfangs. Spezifikation und Testkatalog stehen in
-[REPEAT_TABLE_PLAN.md](../../docs/REPEAT_TABLE_PLAN.md).
+## Prüfungen
+
+- Kern: `./gradlew.bat test` im benachbarten `peel`-Repository.
+- Server: `TableDocumentTest`, `StructuredDocumentTest`, `ExpressionRendererTest`, `ProjectFileTest`,
+  `ProjectAuthorizationTest`, `ProjectPrintJobsTest`, `ProjectPrintJobCompletionTest`.
+- `DocumentOpenApiTest` exportiert den aktuellen Vertrag nach `build/openapi.json`.
+- Frontend: Tiptap-Roundtrip, echte Vue-Node-Views, Dokument-/Datei-Lifecycle,
+  Vorschau-Request-Zuordnung, Typprüfung und Produktionsbuild.

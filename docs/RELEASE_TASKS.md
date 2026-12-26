@@ -1,6 +1,6 @@
 # Peel Web public beta release tasks
 
-The public beta uses self-service email sign-in. This checklist assumes one backend on an EU VPS, with local MongoDB and private object storage, plus an external SMTP relay. See the [deployment plan](DEPLOYMENT_PLAN.md) for infrastructure details.
+The public beta uses self-service email sign-in. This checklist assumes one backend on an EU VPS, with local MongoDB and private object storage, plus an external SMTP relay. See the [deployment guide](../deploy/README.md) for infrastructure details.
 
 For updates to an existing VPS, use the [release runbook](RELEASE_ABLAUF.md).
 
@@ -14,11 +14,9 @@ For updates to an existing VPS, use the [release runbook](RELEASE_ABLAUF.md).
 - [x] **Harden production login and configuration.** Require an HTTPS public origin, secure cookies and authenticated SMTP with required STARTTLS. Verify the trusted proxy, login and invitation limits, CSRF, token expiry and single use. Keep health and API documentation private or disabled, and keep sensitive request data out of diagnostic logs. See the local verification below.
 - [x] **Make builds reproducible and verify the API contract.** Publish and pin a Peel Core artifact so a clean build needs no sibling checkout. Check the Spring Boot and springdoc pairing, regenerate and synchronize the API types if the contract changes, and get the backend and frontend checks passing in CI, including Vue type-checking.
 - [x] **Record release and database versions.** Production checks MongoDB schema revision 1 at startup, and release builds record the app and Peel Core versions on print jobs. Roll back only to a release that supports the stored revision. For the first release, reruns use the saved project contents at execution start. Historical input snapshots are deferred.
-- [ ] **Add basic health and error reporting.** Provide a minimal readiness check and logs with request or job IDs. Include useful diagnostics for storage, SMTP and job failures without logging sensitive input. Verify that the operator can distinguish a full worker, a dependency outage and a failed render. Add a private admin dashboard with counts, durations and failures for script runs, PDF previews and print jobs. Optionally compare those metrics with CPU, memory and disk I/O over the same time range in Grafana or a similar tool.
+- [ ] **Accept basic health and error reporting on the target deployment.** The readiness check, structured logs and private Grafana dashboard are implemented. Verify dashboard metrics for scripts, previews and print jobs, and confirm that capacity, worker, storage, SMTP and rendering errors can be distinguished. Match the request or job ID to the logs, check that the management endpoints are private, and verify both a real alert email and its recovery notification. Exercise controlled dependency failures in rehearsal and use synthetic inputs to check that logs omit sensitive content. [Monitoring checks](../deploy/MONITORING_CONFIGURATION.md#start-und-prüfung)
 
 ## Implementation progress
-
-See the [health and error reporting plan](HEALTH_REPORTING.md) and the [VPS configuration reference](../deploy/MONITORING_CONFIGURATION.md).
 
 - Production sends PEEL execution, script analysis and block discovery, and PDF rendering to a separate worker container over a Unix socket. The worker has no IP network connection, database credentials or mail credentials. It runs under a separate UID with a read-only root filesystem and CPU, memory and process limits. The worker and backend share the host kernel. See the [deployment instructions](../deploy/README.md#execution-worker).
 - The local Compose rehearsal completed a script run, block analysis, a linked-script PDF preview and a two-row print job. Stopping the worker during another batch marked it failed with no downloadable partial PDFs. A fresh sign-in and project access worked during the outage. Restarting the worker restored execution.
@@ -29,8 +27,7 @@ See the [health and error reporting plan](HEALTH_REPORTING.md) and the [VPS conf
 - CSV and PDF downloads stream from SeaweedFS 4.53 through the Java S3 client. The Docker-backed tests verified byte-for-byte downloads for a 976,007-byte CSV and a PDF with a 6 MiB test attachment. Both endpoints returned 401 without a session and 404 for a signed-in non-member. The same suite covered MongoDB recovery and deleting a project's CSV, PDFs and orphaned output while preserving other projects' objects.
 - Production startup checks require HTTPS, Secure and HttpOnly session cookies with SameSite=Lax, SMTP credentials, STARTTLS and SMTP server identity verification. Backend tests verify CSRF, token expiry and single use. The local Compose rehearsal through Caddy and Mailpit verified HTTPS redirection, session cookie flags and rotation, rejection of a reused link and HTTP 429 for a client sending forged forwarding headers. Readiness, Actuator and Swagger routes returned HTTP 404 through Caddy. A forced upstream failure produced a Caddy error entry without the test query or cookie. Service logs omitted the synthetic login token, credentials and document content used in the rehearsal.
 - The Core publishing workflow released `0.1.0-beta` to GitHub Packages. From a clean checkout, Peel Web CI resolved that version from GitHub Packages and passed the backend tests and `bootJar`. The frontend API type comparison, tests, Vue type-check and production build also passed. [Release checks run](https://github.com/flo-gehring/peel-web/actions/runs/44833793885).
-- Production checks MongoDB schema revision 1 at startup. New print executions capture the app and Core build versions. Verify the revision guard and document the rollback procedure during the restore rehearsal.
-- The optional monitoring overlay adds private Prometheus and Grafana. Peel records script-run, PDF-preview and print-job outcomes and durations, with separate signals for capacity and dependency failures. Grafana reads the operator email address and SMTP settings from `.env.prod`. Verify dashboard readings, failure cases and mail delivery on the target deployment before closing the checklist item.
+- The [release runbook](RELEASE_ABLAUF.md#5-zur-vorherigen-version-zurückkehren) describes the rollback. Verify the schema guard during the restore rehearsal.
 
 ## Dependency review
 
@@ -44,6 +41,8 @@ See the [health and error reporting plan](HEALTH_REPORTING.md) and the [VPS conf
 - [ ] From a fresh browser on the deployed HTTPS origin, request a real email link, sign in, create a project, save a script and document, preview a PDF, print a CSV batch, and download its outputs.
 - [ ] Confirm the public ingress still routes through Caddy and verify the forwarded client IP behavior and authenticated STARTTLS delivery with the production relay.
 - [ ] With two accounts, verify project isolation, membership removal, archived project restrictions, and stale-save conflicts.
-- [ ] Rehearse one backend restart, one release rollback, and one restore of MongoDB and CSV/PDF data from an off-host backup. Verify the restored files through Peel.
+- [ ] In a real browser, verify the exit values of local variables in repeated blocks, including shadowing, function parameters and a `while` loop. Save and reopen the template, then verify both the embedded preview and the downloaded PDF. [Document rendering contract](../peelserver/docs/STRUCTURED_DOCUMENTS.md#auswahl-und-ausführung)
+- [ ] In a real browser, insert a table from a repeated block, reorder and format its columns, and save and reopen the template. Check that the editor opens without marking the file dirty and that both the preview and downloaded PDF contain the expected rows. [Table rendering contract](../peelserver/docs/STRUCTURED_DOCUMENTS.md#tabellen-aus-wiederholungen)
+- [ ] Rehearse one backend restart, one release rollback, and one restore of MongoDB and CSV/PDF data from an off-host backup. Verify the restored files through Peel. [Backup and restore requirements](../deploy/README.md#backups-and-restore)
 
 Keep shared sessions, automatic job resumption, and full revision history outside this checklist unless they become beta requirements.
