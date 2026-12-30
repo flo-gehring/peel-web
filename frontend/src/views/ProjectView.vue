@@ -16,7 +16,9 @@ import { useEditorDraftStore } from '@/stores/editorDrafts'
 import { useDocumentDraftStore, type DocumentDraft } from '@/stores/documentDrafts'
 import { useDocumentPreviewStore } from '@/stores/documentPreview'
 import { useWorkspaceSelectionStore } from '@/stores/workspaceSelection'
-import { useProjectStore } from '@/stores/projects'
+import { ProjectLoadError, useProjectStore } from '@/stores/projects'
+import { useRunOutputStore } from '@/stores/runOutput'
+import { useRunBindingsStore } from '@/stores/runBindings'
 
 // Mandatory CSS theme import for Dockview
 import 'dockview-vue/dist/styles/dockview.css'
@@ -60,6 +62,10 @@ const documentPreviewStore = useDocumentPreviewStore()
 const selectionStore = useWorkspaceSelectionStore()
 const projectStore = useProjectStore()
 const files = useProjectFileStore()
+const output = useRunOutputStore()
+const bindings = useRunBindingsStore()
+const projectStatus = shallowRef<'loading' | 'ready' | 'unavailable' | 'error'>('loading')
+let projectLoadGeneration = 0
 const switchError = shallowRef<string | null>(null)
 const route = useRoute()
 const router = useRouter()
@@ -69,6 +75,7 @@ const skipProjectSwitchGuard = shallowRef(false)
 let disposePanelListener: (() => void) | undefined
 let lastEditorPanel: string | undefined
 onUnmounted(() => {
+  ++projectLoadGeneration
   disposePanelListener?.()
   selectionStore.activeScriptId = null
 })
@@ -126,18 +133,30 @@ function workspaceShortcut(event: KeyboardEvent): void {
   )
 }
 
-watch(
-  () => route.params.projectId,
-  async (projectId) => {
-    if (typeof projectId !== 'string') return
-    try {
-      await projectStore.loadProject(projectId)
-    } catch (error) {
-      console.error('Failed to load project:', error)
-    }
-  },
-  { immediate: true },
-)
+async function loadProject(): Promise<void> {
+  const projectId = route.params.projectId
+  if (typeof projectId !== 'string') return
+  const generation = ++projectLoadGeneration
+  projectStatus.value = 'loading'
+  projectStore.clearActiveProject()
+  disposePanelListener?.()
+  disposePanelListener = undefined
+  dockviewApi.value = null
+  editorGroupId.value = null
+  lastEditorPanel = undefined
+  try {
+    await projectStore.loadProject(projectId)
+    if (generation === projectLoadGeneration) projectStatus.value = 'ready'
+  } catch (error) {
+    if (generation !== projectLoadGeneration) return
+    projectStatus.value =
+      error instanceof ProjectLoadError && (error.status === 403 || error.status === 404)
+        ? 'unavailable'
+        : 'error'
+  }
+}
+
+watch(() => route.params.projectId, loadProject, { immediate: true })
 
 function hasDirtyDrafts(): boolean {
   return (
@@ -153,6 +172,8 @@ function discardDrafts(): void {
   draftStore.clear()
   documentDraftStore.clear()
   selectionStore.clear()
+  output.clearRun()
+  bindings.setRawJson('{}')
   if (!dockviewApi.value) return
   for (const panelId of Object.keys(dockviewApi.value.toJSON().panels)) {
     if (panelId.startsWith('editor-')) dockviewApi.value.getPanel(panelId)?.api.close()
@@ -525,26 +546,42 @@ async function openFileInEditor(file: PeelWorkspaceDocument) {
 
 <template>
   <div class="app-layout" @keydown.capture="workspaceShortcut">
-    <div v-if="projectStore.isReadOnly" class="archive-banner" role="status">
-      {{ t('archivedProjectReadOnlyExistingResultsCanStillBe')
-      }}<RouterLink :to="`/projects/${route.params.projectId}/settings`">{{
-        t('projectSettings')
-      }}</RouterLink>
+    <div v-if="projectStatus !== 'ready'" class="project-status">
+      <p v-if="projectStatus === 'loading'" role="status">{{ t('loadingProject') }}</p>
+      <template v-else>
+        <h1>{{ t('projectUnavailableTitle') }}</h1>
+        <p role="alert">
+          {{ t(projectStatus === 'unavailable' ? 'projectUnavailable' : 'projectLoadFailed') }}
+        </p>
+        <div class="project-status-actions">
+          <button v-if="projectStatus === 'error'" @click="loadProject">{{ t('tryAgain') }}</button>
+          <RouterLink to="/">{{ t('projects') }}</RouterLink>
+        </div>
+      </template>
     </div>
-    <TutorialPanel
-      v-if="
-        !projectStore.isReadOnly &&
-        projectStore.activeProject?.projectIdApi?.id === route.params.projectId
-      "
-      :key="String(route.params.projectId)"
-      :project-id="String(route.params.projectId)"
-    />
-    <DockviewVue
-      class="dockview-root"
-      :theme="workspaceTheme"
-      :components="components"
-      @ready="onReady"
-    />
+    <template v-else>
+      <div v-if="projectStore.isReadOnly" class="archive-banner" role="status">
+        {{ t('archivedProjectReadOnlyExistingResultsCanStillBe')
+        }}<RouterLink :to="`/projects/${route.params.projectId}/settings`">{{
+          t('projectSettings')
+        }}</RouterLink>
+      </div>
+      <TutorialPanel
+        v-if="
+          !projectStore.isReadOnly &&
+          projectStore.activeProject?.projectIdApi?.id === route.params.projectId
+        "
+        :key="String(route.params.projectId)"
+        :project-id="String(route.params.projectId)"
+      />
+      <DockviewVue
+        :key="String(route.params.projectId)"
+        class="dockview-root"
+        :theme="workspaceTheme"
+        :components="components"
+        @ready="onReady"
+      />
+    </template>
     <div v-if="pendingProjectRoute" class="switch-dialog-backdrop">
       <section
         class="switch-dialog"
@@ -579,6 +616,18 @@ async function openFileInEditor(file: PeelWorkspaceDocument) {
   color: var(--peel-muted);
   background: var(--peel-surface);
   border-bottom: 1px solid var(--peel-border);
+}
+.project-status {
+  margin: auto;
+  padding: 24px;
+  max-width: 520px;
+  text-align: center;
+}
+.project-status-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
 }
 
 .dockview-root {

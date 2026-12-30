@@ -7,10 +7,17 @@ import type { components } from '@/types/api'
 type ProjectSummary = components['schemas']['ProjectSummary']
 type ProjectData = components['schemas']['ProjectData']
 
+export class ProjectLoadError extends Error {
+  constructor(readonly status?: number) {
+    super(status === 403 || status === 404 ? t('projectUnavailable') : t('projectLoadFailed'))
+  }
+}
+
 export const useProjectStore = defineStore('projects', () => {
   const projects = ref<ProjectSummary[]>([])
   const activeProject = ref<ProjectData | null>(null)
   const isLoading = ref(false)
+  let loadGeneration = 0
   const isReadOnly = computed(
     () => activeProject.value?.state === 'ARCHIVED' || activeProject.value?.state === 'DELETING',
   )
@@ -22,16 +29,20 @@ export const useProjectStore = defineStore('projects', () => {
   }
 
   async function loadProject(projectId: string): Promise<ProjectData> {
+    const generation = ++loadGeneration
+    if (activeProject.value?.projectIdApi?.id !== projectId) activeProject.value = null
     isLoading.value = true
     try {
-      const { data, error } = await api.GET('/api/projects/{projectId}', {
+      const { data, error, response } = await api.GET('/api/projects/{projectId}', {
         params: { path: { projectId } },
       })
-      if (error || !data) throw error ?? new Error(t('projectNotFound'))
+      const status = response?.status
+      if (generation !== loadGeneration) throw new Error(t('theWorkspaceChanged'))
+      if (error || !data) throw new ProjectLoadError(status)
       activeProject.value = data
       return data
     } finally {
-      isLoading.value = false
+      if (generation === loadGeneration) isLoading.value = false
     }
   }
 
@@ -45,13 +56,14 @@ export const useProjectStore = defineStore('projects', () => {
   }
 
   function clearActiveProject(): void {
+    ++loadGeneration
     activeProject.value = null
+    isLoading.value = false
   }
 
   function clear(): void {
     projects.value = []
-    activeProject.value = null
-    isLoading.value = false
+    clearActiveProject()
   }
 
   return {
