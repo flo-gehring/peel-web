@@ -119,7 +119,9 @@ jobs:
           cp compose.prod.yaml compose.monitoring.yaml deploy.sh "$package/"
           mkdir "$package/deploy"
           cp deploy/Caddyfile deploy/mongo-init.js deploy/env.example "$package/deploy/"
-          cp -r deploy/monitoring "$package/deploy/"
+          cp -r deploy/monitoring deploy/backup "$package/deploy/"
+          cp deploy/BACKUP_CONFIGURATION.md "$package/deploy/"
+          rm "$package/deploy/backup/test-backup.sh"
           cp deploy/release-migration "$package/deploy/"
           case $(cat "$package/deploy/release-migration") in
             none|manual) ;;

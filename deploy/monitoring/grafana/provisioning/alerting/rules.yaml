@@ -74,3 +74,52 @@ groups:
               instant: true
               expr: max(sum by (cause) (increase(peel_infrastructure_errors_total[10m]))) >= bool 3 or vector(0)
           - *threshold
+
+      - uid: peel-backup-failed
+        title: Peel backup failed
+        condition: B
+        for: 0s
+        noDataState: Normal
+        execErrState: Alerting
+        notification_settings: *notify
+        annotations:
+          summary: The backup failed or its archive integrity verification failed. Check the systemd backup service logs.
+        data:
+          - <<: *query
+            model:
+              refId: A
+              instant: true
+              expr: clamp_max((max(peel_backup_failed) or vector(0)) + (max(peel_backup_integrity_failed) or vector(0)), 1)
+          - *threshold
+      - uid: peel-backup-stale
+        title: Peel backup older than 26 hours
+        condition: B
+        for: 5m
+        noDataState: Normal
+        execErrState: Alerting
+        notification_settings: *notify
+        annotations:
+          summary: No verified backup capture in the last 26 hours. Check the timer and backup service.
+        data:
+          - <<: *query
+            model:
+              refId: A
+              instant: true
+              expr: max(time() - peel_backup_last_success_seconds > bool 93600) or vector(0)
+          - *threshold
+      - uid: peel-backup-exporter
+        title: Peel backup exporter unavailable
+        condition: B
+        for: 5m
+        noDataState: Alerting
+        execErrState: Alerting
+        notification_settings: *notify
+        annotations:
+          summary: Backup metrics cannot be collected. Check the private backup metrics exporter.
+        data:
+          - <<: *query
+            model:
+              refId: A
+              instant: true
+              expr: clamp_max((max(1 - up{job="peel-backup"}) or vector(1)) + (max(node_textfile_scrape_error{job="peel-backup"}) or vector(0)), 1)
+          - *threshold

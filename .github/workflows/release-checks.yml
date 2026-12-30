@@ -15,6 +15,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: bash deploy/test-deploy.sh
+      - name: Test encrypted backup and recovery
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y borgbackup
+          for script in deploy/backup/*.sh; do bash -n "$script"; done
+          sudo bash deploy/backup/test-backup.sh
       - name: Check monitoring address allocation
         run: |
           sed -E "s/=('')?$/=example/" deploy/env.example > "$RUNNER_TEMP/peel.env"
