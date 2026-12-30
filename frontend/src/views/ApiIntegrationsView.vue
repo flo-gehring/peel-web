@@ -326,7 +326,15 @@ onMounted(load)
   color: var(--peel-muted);
 }
 .project-empty-state a {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 14px;
+  border: 1px solid var(--peel-accent);
+  border-radius: 8px;
   text-decoration: none;
+}
+.project-empty-state a:hover {
+  filter: brightness(1.1);
 }
 .token-form {
   border: 0;
