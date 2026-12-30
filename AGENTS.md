@@ -7,6 +7,13 @@
 - Ask when a requirement is ambiguous; do not silently infer product behavior.
 - Existing unrelated worktree changes may belong to the user. Do not revert them.
 
+## Documentation
+
+- Write for someone starting from the documented prerequisites with no access to the conversation or development history. State the audience, starting state and expected result.
+- Separate first-time setup, routine operations and recovery. Label optional steps, examples and environment-specific values. Explain when a step applies before asking readers to change a running system.
+- Keep temporary workarounds, work-in-progress notes and personal deployment history in issues or PRs. Document a lasting operational constraint where it applies, including how to verify it.
+- Check commands, paths and cross-references against the implementation. Walk through each documented entry point independently so it never relies on an earlier shell session or an unmentioned local file.
+
 ## Repository Layout
 
 - `frontend/`: Vue 3, TypeScript, Vite application.

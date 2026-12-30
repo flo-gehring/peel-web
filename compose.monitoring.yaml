@@ -77,6 +77,8 @@ networks:
     ipam:
       config:
         - subnet: 172.30.76.0/28
+          # Keep dynamic addresses clear of the backend management listener (172.30.76.2).
+          ip_range: 172.30.76.8/29
   monitoring-egress:
 
 volumes:
