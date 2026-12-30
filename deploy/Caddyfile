@@ -67,6 +67,14 @@
 	handle @api {
 		route {
 			import browser_auth
+			@public_playground path /api/playground/*
+			request_body @public_playground {
+				max_size 128KiB
+			}
+			@personal_playground path /api/me/playground/*
+			request_body @personal_playground {
+				max_size 512KiB
+			}
 			import peel_api_proxy Authorization
 		}
 	}

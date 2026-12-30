@@ -34,6 +34,11 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(ex.getStatusCode()).body(ApiErrorResponse.of("project_error", ex.getReason()));
     }
 
+    @ExceptionHandler(de.flogehring.peelserver.impl.monitoring.OperationMetrics.Unavailable.class)
+    public ResponseEntity<ApiErrorResponse> handleWorkerBusy(de.flogehring.peelserver.impl.monitoring.OperationMetrics.Unavailable ex) {
+        return ResponseEntity.status(ex.getStatusCode()).body(ApiErrorResponse.of(ex.failure.code(), ex.getReason()));
+    }
+
     @ExceptionHandler(org.springframework.web.bind.MethodArgumentNotValidException.class)
     public ResponseEntity<ApiErrorResponse> handleInvalidRequest() {
         return ResponseEntity.badRequest().body(ApiErrorResponse.of("bad_request", "Invalid request fields"));

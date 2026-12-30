@@ -14,7 +14,7 @@ type RunResponseInfo = {
   result?: unknown
 }
 
-export const useRunOutputStore = defineStore('runOutput', () => {
+export function createRunOutputState() {
   const isRunning = ref(false)
   const lastRunAt = ref<number | null>(null)
   const request = ref<RunRequestInfo | null>(null)
@@ -67,4 +67,6 @@ export const useRunOutputStore = defineStore('runOutput', () => {
     setRunError,
     clearRun,
   }
-})
+}
+
+export const useRunOutputStore = defineStore('runOutput', createRunOutputState)

@@ -30,7 +30,7 @@ export default defineConfig({
       ] },
       { text: 'PEEL Web', collapsed: false, items: pages('web', {
         projekte: 'Projekte und Team', dateien: 'Dateien und Entwürfe',
-        skripte: 'Skripte testen', vorlagen: 'Vorlagen und PDF', druck: 'Druckaufträge und CSV'
+        skripte: 'Skripte testen', playground: 'Playground', vorlagen: 'Vorlagen und PDF', druck: 'Druckaufträge und CSV'
       }) },
       { text: 'PEEL Core', collapsed: false, items: pages('core', {
         syntax: 'Syntax', werte: 'Datentypen', operatoren: 'Operatoren',

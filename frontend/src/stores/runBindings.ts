@@ -4,7 +4,7 @@ import { defineStore } from 'pinia'
 
 type BindingsMap = Record<string, unknown>
 
-export const useRunBindingsStore = defineStore('runBindings', () => {
+export function createRunBindingsState() {
   const rawJson = ref('{}')
   const parseError = ref<string | null>(null)
   const lastValidBindings = ref<BindingsMap>({})
@@ -56,4 +56,6 @@ export const useRunBindingsStore = defineStore('runBindings', () => {
     parseBindings,
     fillExpectedBindings,
   }
-})
+}
+
+export const useRunBindingsStore = defineStore('runBindings', createRunBindingsState)

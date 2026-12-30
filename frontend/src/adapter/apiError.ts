@@ -16,6 +16,11 @@ const errorKeys: Record<string, MessageKey> = {
   file_already_exists: 'apiFileAlreadyExists',
   file_version_conflict: 'apiFileVersionConflict',
   file_name_conflict: 'apiFileNameConflict',
+  playground_input_too_large: 'apiPlaygroundInputTooLarge',
+  playground_rate_limited: 'apiPlaygroundRateLimited',
+  personal_script_name_conflict: 'apiPersonalScriptNameConflict',
+  personal_script_limit: 'apiPersonalScriptLimit',
+  worker_busy: 'apiWorkerBusy',
 }
 const messageKeys = new Map<string, MessageKey>(
   (Object.keys(en) as MessageKey[])

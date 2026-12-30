@@ -24,6 +24,7 @@ public class AnalysisService {
     private static final int MAX_BINDINGS = 256;
     private static final int MAX_BINDING_TEXT = 64 * 1024;
     private final Semaphore analysisSlots = new Semaphore(2);
+    private final Semaphore publicSlots = new Semaphore(1);
     private WorkerClient remoteWorker;
 
     @Autowired(required = false)
@@ -40,6 +41,25 @@ public class AnalysisService {
             return remoteWorker.analyzeWithWorker(script, bindings);
         }
         return withLocalAnalysisSlot(() -> analyzeInCurrentThread(script, bindings));
+    }
+
+    public AnalysisResult analyzePlayground(String script, List<ExpectedBinding> bindings, ComputeMode mode) {
+        if (!mode.isPlayground()) throw new IllegalArgumentException("Playground mode required");
+        if (remoteWorker != null) return remoteWorker.analyzePlayground(script, bindings, mode);
+        boolean publicAnalysis = mode == ComputeMode.PUBLIC_PLAYGROUND;
+        if (publicAnalysis && !publicSlots.tryAcquire())
+            throw new OperationMetrics.Unavailable(OperationMetrics.Failure.WORKER_BUSY, "Script analysis is busy. Try again shortly.");
+        try {
+            return withLocalAnalysisSlot(() -> {
+                var output = ChildComputeProcess.run(new PlaygroundAnalysisWorker.Input(script, bindings, mode.outputLimit()),
+                        PlaygroundAnalysisWorker.Output.class, PlaygroundAnalysisWorker.class, "--peel-analysis-worker",
+                        3000, mode.outputLimit(), "analysis");
+                if (output.code() != null) throw new BindingInputException(output.code(), output.message(), Map.of());
+                return output.result();
+            });
+        } finally {
+            if (publicAnalysis) publicSlots.release();
+        }
     }
 
     public List<BlockDefinition> blocks(String script, List<ExpectedBinding> bindings) {

@@ -10,6 +10,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useEditorDraftStore } from '@/stores/editorDrafts'
 import { useDocumentDraftStore } from '@/stores/documentDrafts'
 import { useProjectFileStore } from '@/stores/projectFiles'
+import { usePersonalScriptsStore } from '@/stores/personalScripts'
 import SessionSignInForm from '@/components/SessionSignInForm.vue'
 import LanguageSelect from '@/components/LanguageSelect.vue'
 
@@ -27,6 +28,7 @@ const authStore = useAuthStore()
 const drafts = useEditorDraftStore()
 const documents = useDocumentDraftStore()
 const projectFiles = useProjectFileStore()
+const personalScripts = usePersonalScriptsStore()
 const signingOut = ref(false)
 const logoutError = ref<string | null>(null)
 
@@ -44,6 +46,7 @@ async function refreshSession(): Promise<void> {
 
 async function logout(): Promise<void> {
   const dirty =
+    personalScripts.dirty ||
     Object.keys(projectFiles.metadataDrafts).some((id) => projectFiles.metadataDirty(id)) ||
     Object.values(drafts.draftsById).some((draft) => draft.dirty) ||
     Object.values(documents.draftsById).some((draft) => draft.dirty)
@@ -106,6 +109,11 @@ onUnmounted(() => window.removeEventListener('focus', refreshSession))
             :aria-label="t('settings')"
             ><Settings :size="18" aria-hidden="true" /></RouterLink
           ><strong class="project-breadcrumb">{{ projectName }}</strong></template
+        >
+        <RouterLink
+          to="/me/playground"
+          :aria-current="route.name === 'personal-playground' ? 'page' : undefined"
+          >{{ t('personalPlayground') }}</RouterLink
         >
         <RouterLink
           to="/integrations"

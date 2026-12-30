@@ -73,7 +73,7 @@ public class AuthLinkService {
     public static String safeRedirect(String path) {
         if (path == null || path.length() > 2048 || path.contains("\\") || path.contains("%")
                 || path.chars().anyMatch(Character::isISOControl)) return "/";
-        return path.matches("/(?:projects/[^/?#]+(?:/(?:settings|print-jobs(?:/[^/?#]+)?))?|invitations/[A-Za-z0-9_-]{43})(?:[?#].*)?") ? path : "/";
+        return path.matches("/(?:projects/[^/?#]+(?:/(?:settings|print-jobs(?:/[^/?#]+)?))?|invitations/[A-Za-z0-9_-]{43}|me/playground(?:/[0-9a-fA-F-]{36})?)(?:[?#].*)?") ? path : "/";
     }
 
     private synchronized void checkRateLimit(String email, String clientIp) {

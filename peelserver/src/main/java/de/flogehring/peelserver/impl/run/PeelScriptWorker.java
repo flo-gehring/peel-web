@@ -19,7 +19,7 @@ public final class PeelScriptWorker {
 
     private PeelScriptWorker() {}
 
-    record Input(String script, Map<String, Object> bindings, Limits limits) {}
+    record Input(String script, Map<String, Object> bindings, Limits limits, long outputLimit) {}
 
     record Limits(long timeoutMs, long maxSteps, int maxDepth, long maxTraceUnits, int maxValueSize) {
         ExecutionLimits toExecutionLimits() {
@@ -54,7 +54,7 @@ public final class PeelScriptWorker {
             } catch (IllegalArgumentException exception) {
                 output = new Output(null, "bad_request", exception.getMessage(), Map.of());
             }
-            JSON.writeValue(Path.of(args[1]).toFile(), output);
+            ChildComputeProcess.writeBounded(Path.of(args[1]), output, input.outputLimit());
         } catch (OutOfMemoryError | StackOverflowError exception) {
             // Leave no computation or partial trace alive after a resource failure.
             Runtime.getRuntime().halt(MEMORY_LIMIT_EXIT);

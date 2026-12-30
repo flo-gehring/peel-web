@@ -25,6 +25,7 @@ class LanguageContractTest {
     @MockitoBean(name = "userEmailIndex") InitializingBean userIndex;
     @MockitoBean(name = "recoverInterruptedPrintJobs")
     InitializingBean jobRecovery;
+    @MockitoBean de.flogehring.peelserver.impl.auth.ApiTokenService tokens;
 
     @Test void exportsFullContractWithAnalysisAndRequiredInputs() throws Exception {
         var principal = new de.flogehring.peelserver.impl.users.SpringUserDetails(
@@ -34,6 +35,13 @@ class LanguageContractTest {
                         .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(principal)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/api/scripts/analyze'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/playground/analyze'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/playground/run'].put").exists())
+                .andExpect(jsonPath("$.paths['/api/me/playground/run'].put").exists())
+                .andExpect(jsonPath("$.paths['/api/me/playground/scripts/{id}'].delete").exists())
+                .andExpect(jsonPath("$.components.schemas.PlaygroundRunRequest.properties.projectId").doesNotExist())
+                .andExpect(jsonPath("$.components.schemas.PlaygroundRunRequest.properties.bindings.type").value("object"))
+                .andExpect(jsonPath("$.components.schemas.RunRequest.properties.bindings.type").value("object"))
                 .andExpect(jsonPath("$.paths['/api/me/tokens'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/me/tokens'].post.responses['201']").exists())
                 .andExpect(jsonPath("$.paths['/api/me/tokens/{tokenId}'].delete.responses['204']").exists())
@@ -61,5 +69,50 @@ class LanguageContractTest {
                 .andExpect(jsonPath("$.paths['/api/print-jobs/{id}/file/{fileId}'].get.responses['200'].content['application/pdf'].schema.format").value("binary"))
                 .andReturn().getResponse().getContentAsString();
         Files.writeString(Path.of("build/openapi.json"), response);
+    }
+
+    @Test void playgroundComputesWithoutProjectAndKeepsSessionBoundaries() throws Exception {
+        var principal = new de.flogehring.peelserver.impl.users.SpringUserDetails(
+                new de.flogehring.peelserver.impl.users.UserId("playground-account"),
+                new de.flogehring.peelserver.impl.users.UserPersistenceData("playground@example.test", null));
+        var body = "{\"script\":\"amount * 2;\",\"expectedBindings\":[{\"name\":\"amount\",\"description\":\"\"}],\"bindings\":{\"amount\":5}}";
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/playground/run")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf())
+                        .contentType("application/json").content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.result.value").value(10))
+                .andExpect(header().string("Cache-Control", "no-store"));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/playground/run")
+                        .contentType("application/json").content(body)).andExpect(status().isForbidden());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/me/playground/run")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf())
+                        .contentType("application/json").content(body)).andExpect(status().isUnauthorized());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/me/playground/run")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user(principal))
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf())
+                        .contentType("application/json").content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.result.value").value(10));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/playground/analyze")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf())
+                        .contentType("application/json").content("{\"script\":\"amount;\",\"expectedBindings\":[{\"name\":\"amount\",\"description\":\"\"}]}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.symbols[?(@.name=='amount')].origin").value("EXTERNAL"));
+        mvc.perform(get("/api/me/playground/scripts")).andExpect(status().isUnauthorized());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/playground/run")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf())
+                        .contentType("application/json").content(" ".repeat(128 * 1024 + 1)))
+                .andExpect(status().isPayloadTooLarge());
+    }
+
+    @Test void projectBearerTokensCannotAccessEitherPlayground() throws Exception {
+        var token = org.mockito.Mockito.mock(de.flogehring.peelserver.impl.auth.ApiTokenPrincipal.class);
+        org.mockito.Mockito.when(org.springframework.test.util.ReflectionTestUtils
+                        .<java.util.Optional<de.flogehring.peelserver.impl.auth.ApiTokenPrincipal>>invokeMethod(tokens, "authenticate", "test-token"))
+                .thenReturn(java.util.Optional.of(token));
+        var body = "{\"script\":\"1;\",\"expectedBindings\":[],\"bindings\":{}}";
+        for (String route : java.util.List.of("/api/playground/run", "/api/me/playground/run"))
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(route)
+                            .header("Authorization", "Bearer test-token").contentType("application/json").content(body))
+                    .andExpect(status().isForbidden());
+        mvc.perform(get("/api/me/playground/scripts").header("Authorization", "Bearer test-token"))
+                .andExpect(status().isForbidden());
     }
 }

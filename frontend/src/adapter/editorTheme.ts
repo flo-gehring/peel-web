@@ -1,5 +1,19 @@
 import type * as Monaco from 'monaco-editor'
 
+export const peelEditorOptions = {
+  automaticLayout: true,
+  theme: 'peel-dark',
+  'semanticHighlighting.enabled': true,
+  fontSize: 14,
+  fontFamily: "'Fira Code', 'Cascadia Code', Consolas, monospace",
+  minimap: { enabled: false },
+  padding: { top: 16, bottom: 16 },
+  scrollBeyondLastLine: false,
+  tabSize: 4,
+  smoothScrolling: true,
+  cursorBlinking: 'smooth' as const,
+}
+
 export function definePeelEditorTheme(monaco: typeof Monaco): void {
   monaco.editor.defineTheme('peel-dark', {
     base: 'vs-dark',

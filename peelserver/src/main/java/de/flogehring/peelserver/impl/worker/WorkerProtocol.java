@@ -3,6 +3,7 @@ package de.flogehring.peelserver.impl.worker;
 import de.flogehring.peelserver.api.data.scripts.BlockDefinition;
 import de.flogehring.peelserver.impl.documenttemplates.Document;
 import de.flogehring.peelserver.impl.run.ExpectedBinding;
+import de.flogehring.peelserver.impl.run.ComputeMode;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -23,13 +24,15 @@ final class WorkerProtocol {
     static final int MAX_CALLS = 6;
     private static final int MAX_MESSAGE_BYTES = 32 * 1024 * 1024;
 
-    enum Operation { SCRIPT, ANALYSIS, BLOCKS, PDF }
+    enum Operation { SCRIPT, ANALYSIS, BLOCKS, PDF, PLAYGROUND_SCRIPT, PLAYGROUND_ANALYSIS }
 
     record Request(Operation operation, JsonNode input, String requestId, String jobId) {}
     record Response(JsonNode result, Failure error) {}
     record Failure(int status, String code, String message, Map<String, Object> details) {}
     record Script(String source, Map<String, Object> bindings) {}
     record Source(String script, List<ExpectedBinding> bindings) {}
+    record PlaygroundScript(String source, Map<String, Object> bindings, ComputeMode mode) {}
+    record PlaygroundSource(String script, List<ExpectedBinding> bindings, ComputeMode mode) {}
     record Pdf(Document document, Map<String, Object> bindings) {}
     record Blocks(List<BlockDefinition> blocks) {}
 

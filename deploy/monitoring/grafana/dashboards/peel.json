@@ -38,7 +38,7 @@
     },
     {
       "id": 4,
-      "title": "Script runs and PDF previews",
+      "title": "Script runs, analysis, playground and PDF previews",
       "description": "Estimated count over the selected range. Invalid inputs and busy responses are shown separately from technical failures.",
       "type": "table",
       "gridPos": {"x": 0, "y": 4, "w": 12, "h": 8},
@@ -96,6 +96,22 @@
       "fieldConfig": {"defaults": {"decimals": 0}},
       "targets": [{"refId": "A", "expr": "sum by (operation, outcome) (increase(peel_dependency_requests_total[$__range]))", "format": "table", "instant": true}],
       "transformations": [{"id": "organize", "options": {"excludeByName": {"Time": true}, "renameByName": {"Value": "Count"}}}]
+    },
+    {
+      "id": 10,
+      "title": "Playground admission slots",
+      "description": "Active HTTP compute calls per independent budget. One public and one personal slot per operation; actual shared worker availability may be lower.",
+      "type": "timeseries",
+      "gridPos": {"x": 0, "y": 28, "w": 12, "h": 8},
+      "fieldConfig": {"defaults": {"decimals": 0, "min": 0, "max": 1}},
+      "targets": [{"refId": "A", "expr": "peel_playground_active", "legendFormat": "{{mode}} {{operation}}"}]
+    },
+    {
+      "id": 11,
+      "title": "Playground limits and busy responses",
+      "type": "timeseries",
+      "gridPos": {"x": 12, "y": 28, "w": 12, "h": 8},
+      "targets": [{"refId": "A", "expr": "sum by (operation, cause) (increase(peel_operation_failures_total{operation=~\".*playground.*\",cause=~\"rate_limited|resource_limit|worker_busy|script_timeout\"}[5m]))", "legendFormat": "{{operation}} {{cause}}"}]
     }
   ]
 }

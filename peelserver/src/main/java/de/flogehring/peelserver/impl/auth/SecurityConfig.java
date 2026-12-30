@@ -95,7 +95,9 @@ public class SecurityConfig {
             }
         }, OneTimeTokenAuthenticationFilter.class);
         http.authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers("/api/whoami", "/api/auth/csrf", "/api/auth/link", "/api/auth/login").permitAll()
+                .requestMatchers("/api/whoami", "/api/auth/csrf", "/api/auth/link", "/api/auth/login").permitAll()
+                        .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/playground/analyze").permitAll()
+                        .requestMatchers(org.springframework.http.HttpMethod.PUT, "/api/playground/run").permitAll()
                         .requestMatchers("/api/**").authenticated().anyRequest().permitAll())
                 .requestCache(cache -> cache.disable())
                 .headers(headers -> headers.referrerPolicy(referrer -> referrer.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)))

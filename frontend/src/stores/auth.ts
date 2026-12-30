@@ -10,6 +10,7 @@ import { useWorkspaceSelectionStore } from './workspaceSelection'
 import { useRunBindingsStore } from './runBindings'
 import { useRunOutputStore } from './runOutput'
 import { useDocumentPreviewStore } from './documentPreview'
+import { usePersonalScriptsStore } from './personalScripts'
 
 export const useAuthStore = defineStore('auth', () => {
   const isLoaded = ref(false)
@@ -35,6 +36,7 @@ export const useAuthStore = defineStore('auth', () => {
     useRunBindingsStore().setRawJson('{}')
     useRunOutputStore().clearRun()
     useDocumentPreviewStore().clear()
+    usePersonalScriptsStore().clear()
     workspaceVersion.value += 1
   }
 

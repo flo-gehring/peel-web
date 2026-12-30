@@ -9,6 +9,7 @@ import de.flogehring.peelserver.impl.monitoring.OperationMetrics.Failure;
 import de.flogehring.peelserver.impl.monitoring.OperationMetrics.Unavailable;
 import de.flogehring.peelserver.impl.run.BindingInputException;
 import de.flogehring.peelserver.impl.run.ExpectedBinding;
+import de.flogehring.peelserver.impl.run.ComputeMode;
 import de.flogehring.peelserver.impl.run.PeelExecutionService;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.MDC;
@@ -54,6 +55,14 @@ public class WorkerClient {
 
     public AnalysisResult analyzeWithWorker(String script, List<ExpectedBinding> bindings) {
         return call(Operation.ANALYSIS, new Source(script, bindings), AnalysisResult.class);
+    }
+
+    public PeelExecutionService.Result executePlayground(String script, Map<String, Object> bindings, ComputeMode mode) {
+        return call(Operation.PLAYGROUND_SCRIPT, new PlaygroundScript(script, bindings, mode), PeelExecutionService.Result.class);
+    }
+
+    public AnalysisResult analyzePlayground(String script, List<ExpectedBinding> bindings, ComputeMode mode) {
+        return call(Operation.PLAYGROUND_ANALYSIS, new PlaygroundSource(script, bindings, mode), AnalysisResult.class);
     }
 
     public List<BlockDefinition> findBlocksWithWorker(String script, List<ExpectedBinding> bindings) {

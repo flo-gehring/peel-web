@@ -115,6 +115,15 @@ public final class WorkerServer {
                     var input = JSON.treeToValue(request.input(), Source.class);
                     yield analysis.analyze(input.script(), input.bindings());
                 }
+                case PLAYGROUND_SCRIPT -> {
+                    var input = JSON.treeToValue(request.input(), PlaygroundScript.class);
+                    if (!input.mode().isPlayground()) throw new IllegalArgumentException("Playground mode required");
+                    yield execution.execute(input.source(), input.bindings(), input.mode());
+                }
+                case PLAYGROUND_ANALYSIS -> {
+                    var input = JSON.treeToValue(request.input(), PlaygroundSource.class);
+                    yield analysis.analyzePlayground(input.script(), input.bindings(), input.mode());
+                }
                 case BLOCKS -> {
                     var input = JSON.treeToValue(request.input(), Source.class);
                     yield new Blocks(analysis.blocks(input.script(), input.bindings()));

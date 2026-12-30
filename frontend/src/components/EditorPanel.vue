@@ -6,7 +6,7 @@ import FileSettings from './FileSettings.vue'
 import ScriptBindings from './ScriptBindings.vue'
 import VueMonacoEditor from '@/adapter/monacoEditor'
 import { useEditorDraftStore } from '@/stores/editorDrafts'
-import { definePeelEditorTheme } from '@/adapter/editorTheme'
+import { definePeelEditorTheme, peelEditorOptions } from '@/adapter/editorTheme'
 import { registerPeelLanguage, bindPeelModel } from '@/adapter/peelLanguage'
 import { useProjectFileStore } from '@/stores/projectFiles'
 import { useProjectStore } from '@/stores/projects'
@@ -163,20 +163,7 @@ onUnmounted(() => {
 // 5. Monaco configuration options
 const editorOptions = computed(() => ({
   readOnly: projectStore.isReadOnly,
-  // CRITICAL FOR DOCKVIEW: Tells Monaco to observe container size changes
-  // and auto-resize when panel splitters are dragged
-  automaticLayout: true,
-
-  theme: 'peel-dark',
-  'semanticHighlighting.enabled': true,
-  fontSize: 14,
-  fontFamily: "'Fira Code', 'Cascadia Code', Consolas, monospace",
-  minimap: { enabled: false },
-  padding: { top: 16, bottom: 16 },
-  scrollBeyondLastLine: false,
-  tabSize: 4,
-  smoothScrolling: true,
-  cursorBlinking: 'smooth',
+  ...peelEditorOptions,
 }))
 
 // 6. Notify parent or handle content updates
