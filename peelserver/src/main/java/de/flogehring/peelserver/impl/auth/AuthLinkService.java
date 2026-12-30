@@ -51,7 +51,7 @@ public class AuthLinkService {
             mailSender.send(message);
             metrics.dependency("smtp_login", null);
         } catch (MailException exception) {
-            metrics.dependency("smtp_login", OperationMetrics.Failure.SMTP_FAILED);
+            metrics.smtpFailure("smtp_login", exception);
             // A failed delivery must not leave a usable token behind.
             tokens.consume(new OneTimeTokenAuthenticationToken(token.getTokenValue()));
             throw new AuthRequestException(503, "mail_unavailable", "The sign-in email could not be sent. Please try again later.");

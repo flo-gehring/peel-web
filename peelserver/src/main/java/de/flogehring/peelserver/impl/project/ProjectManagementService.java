@@ -349,7 +349,7 @@ public class ProjectManagementService {
             mail.send(message);
             metrics.dependency("smtp_invitation", null);
         } catch (MailException exception) {
-            metrics.dependency("smtp_invitation", OperationMetrics.Failure.SMTP_FAILED);
+            metrics.smtpFailure("smtp_invitation", exception);
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "The email could not be sent. Please try again later.");
         }
     }

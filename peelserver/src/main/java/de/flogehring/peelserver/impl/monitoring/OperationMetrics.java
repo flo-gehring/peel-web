@@ -6,14 +6,27 @@ import de.flogehring.peelserver.impl.run.BindingInputException;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import jakarta.mail.AuthenticationFailedException;
+import jakarta.mail.MessagingException;
+import jakarta.mail.SendFailedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.mail.MailAuthenticationException;
+import org.springframework.mail.MailException;
+import org.springframework.mail.MailSendException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
+import java.net.UnknownHostException;
+import javax.net.ssl.SSLException;
+import java.util.ArrayDeque;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
@@ -149,10 +162,15 @@ public class OperationMetrics {
     }
 
     public void failure(String operation, Failure failure) {
+        failure(operation, failure, null);
+    }
+
+    private void failure(String operation, Failure failure, String smtpReason) {
         meters.counter("peel.operation.failures", "operation", operation, "cause", failure.code()).increment();
         if (failure.outcome.equals("failed")) {
-            LOG.atWarn().addKeyValue("operation", operation).addKeyValue("cause", failure.code())
-                    .log("operation_failed");
+            var log = LOG.atWarn().addKeyValue("operation", operation).addKeyValue("cause", failure.code());
+            if (smtpReason != null) log.addKeyValue("smtpReason", smtpReason);
+            log.log("operation_failed");
         }
     }
 
@@ -161,12 +179,46 @@ public class OperationMetrics {
     }
 
     public void dependency(String operation, Failure failure) {
+        dependency(operation, failure, null);
+    }
+
+    private void dependency(String operation, Failure failure, String smtpReason) {
         meters.counter("peel.dependency.requests", "operation", operation,
                 "outcome", failure == null ? "success" : "failed").increment();
         if (failure != null) {
             infrastructureFailure(failure);
-            failure(operation, failure);
+            failure(operation, failure, smtpReason);
         }
+    }
+
+    public void smtpFailure(String operation, MailException exception) {
+        // Keep the existing metric and alert labels. Log only a fixed reason code, never
+        // provider messages or exception objects: these may contain addresses or login links.
+        dependency(operation, Failure.SMTP_FAILED, smtpReason(exception));
+    }
+
+    static String smtpReason(MailException exception) {
+        var seen = Collections.newSetFromMap(new IdentityHashMap<Throwable, Boolean>());
+        var pending = new ArrayDeque<Throwable>();
+        pending.add(exception);
+        boolean rejected = false;
+        while (!pending.isEmpty()) {
+            Throwable current = pending.removeFirst();
+            if (!seen.add(current)) continue;
+            if (current instanceof MailAuthenticationException || current instanceof AuthenticationFailedException)
+                return "authentication";
+            if (current instanceof SSLException) return "tls";
+            if (current instanceof SocketTimeoutException) return "timeout";
+            if (current instanceof UnknownHostException) return "dns";
+            if (current instanceof SocketException) return "connection";
+            if (current instanceof SendFailedException) rejected = true;
+            if (current.getCause() != null) pending.add(current.getCause());
+            if (current instanceof MessagingException mail && mail.getNextException() != null)
+                pending.add(mail.getNextException());
+            if (current instanceof MailSendException mail)
+                Collections.addAll(pending, mail.getMessageExceptions());
+        }
+        return rejected ? "rejected" : "unknown";
     }
 
     public void printStart(String outcome) {
