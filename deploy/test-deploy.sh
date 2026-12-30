@@ -5,6 +5,45 @@ repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 
+# Compose config does not contact the daemon. Check both stacks with a
+# synthetic literal password before replacing Docker with the offline mock.
+if docker compose version >/dev/null 2>&1; then
+  sed -E "s/=('')?$/=example/" "$repo_root/deploy/env.example" > "$tmp/mongo.env"
+  python3 - "$tmp/mongo.env" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+path.write_text(path.read_text().replace(
+    "PEEL_MONGO_APP_PASSWORD=example",
+    "PEEL_MONGO_APP_PASSWORD='synthetic@:/?#[]%40+$!${literal} space'",
+))
+PY
+  for mode in prod local; do
+    files=(-f "$repo_root/compose.prod.yaml")
+    if [[ $mode == local ]]; then files+=(-f "$repo_root/compose.local.yaml"); fi
+    env -i PATH="$PATH" HOME="$HOME" docker compose --env-file "$tmp/mongo.env" \
+      "${files[@]}" config --format json > "$tmp/mongo-$mode.json"
+    python3 - "$tmp/mongo-$mode.json" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1]) as file:
+    services = json.load(file)["services"]
+backend = services["backend"]["environment"]
+mongo = services["mongodb"]["environment"]
+expected = "synthetic@:/?#[]%40+$!${literal} space"
+# Compose versions may escape '$' when serializing the resolved model.
+assert backend["PEEL_MONGO_APP_PASSWORD"] == mongo["PEEL_MONGO_APP_PASSWORD"]
+assert backend["PEEL_MONGO_APP_PASSWORD"] in (expected, expected.replace("$", "$$"))
+assert "SPRING_MONGODB_URI" not in backend
+assert backend["SPRING_MONGODB_HOST"] == "mongodb"
+assert backend["SPRING_MONGODB_DATABASE"] == mongo["MONGO_INITDB_DATABASE"] == "peel"
+PY
+  done
+  echo "MongoDB Compose credential checks passed."
+fi
+
 mkdir "$tmp/host" "$tmp/bin" "$tmp/assets"
 cp "$repo_root/deploy.sh" "$tmp/host/"
 printf 'PEEL_CADDY_IMAGE=obsolete\nPEEL_BACKEND_IMAGE=obsolete\n' > "$tmp/host/.env.prod"
