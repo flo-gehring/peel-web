@@ -41,6 +41,15 @@ let languageSession: ReturnType<typeof bindPeelModel> | undefined
 let modelListener: { dispose(): void } | undefined
 const toolbar = ref<InstanceType<typeof FileToolbar> | null>(null)
 const settingsOpen = ref(false)
+const bindingsOpen = ref(false)
+function toggleSettings() {
+  settingsOpen.value = !settingsOpen.value
+  bindingsOpen.value = false
+}
+function toggleBindings() {
+  bindingsOpen.value = !bindingsOpen.value
+  settingsOpen.value = false
+}
 
 const panelId = computed(() => props.params?.api?.id || props.params?.id || '')
 const documentId = computed(
@@ -190,11 +199,23 @@ watch(code, (newVal) => {
       :panel-id="panelId"
       :initial-content="initialContent"
       :settings-open="settingsOpen"
-      @settings="settingsOpen = !settingsOpen"
+      :bindings-open="bindingsOpen"
+      @settings="toggleSettings"
+      @bindings="toggleBindings"
     />
     <div class="editor-body">
-      <FileSettings v-if="settingsOpen" :document-id="documentId" @close="settingsOpen = false">
-        <ScriptBindings v-if="documentKind === 'peel'" :document-id="documentId" />
+      <FileSettings v-if="settingsOpen" :document-id="documentId" @close="settingsOpen = false" />
+      <FileSettings
+        v-if="bindingsOpen && documentKind === 'peel'"
+        :document-id="documentId"
+        :panel-id="`script-bindings-${documentId}`"
+        :title="t('expectedBindings')"
+        :close-label="t('closeExpectedBindings')"
+        :save-hint="t('useSaveToSaveFileDetailsAndContentTogether')"
+        :show-details="false"
+        @close="bindingsOpen = false"
+      >
+        <ScriptBindings :document-id="documentId" />
       </FileSettings>
       <VueMonacoEditor
         v-model:value="code"

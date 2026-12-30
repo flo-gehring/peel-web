@@ -88,6 +88,16 @@ describe('shared file toolbar', () => {
     const { wrapper } = mountActions('renderConfig')
 
     expect(wrapper.find('[title="Run script"]').exists()).toBe(false)
+    expect(wrapper.find('[title="Expected bindings"]').exists()).toBe(false)
+  })
+
+  it('emits a dedicated action for expected bindings independently of the gear', async () => {
+    const { wrapper } = mountActions()
+    await wrapper.get('[title="Expected bindings"]').trigger('click')
+    expect(wrapper.emitted('bindings')).toHaveLength(1)
+    expect(wrapper.emitted('settings')).toBeUndefined()
+    await wrapper.get('[title="File settings"]').trigger('click')
+    expect(wrapper.emitted('settings')).toHaveLength(1)
   })
 
   it('saves using the acknowledged version and preserves metadata', async () => {

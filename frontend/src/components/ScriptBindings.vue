@@ -25,7 +25,6 @@ function add(): void {
 <template>
   <section class="script-bindings">
     <div class="bindings-header">
-      <h3>{{ t('expectedBindings') }}</h3>
       <span
         class="help-icon"
         role="img"
@@ -87,10 +86,6 @@ function add(): void {
   border-bottom: 1px solid var(--peel-border);
   padding-bottom: 12px;
 }
-h3 {
-  margin: 0;
-  font-size: 13px;
-}
 label {
   font-size: 12px;
 }
@@ -98,7 +93,6 @@ label {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-top: 12px;
 }
 .help-icon {
   display: flex;

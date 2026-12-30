@@ -2,7 +2,7 @@
 import HelpLink from '@/components/HelpLink.vue'
 import { t } from '@/i18n'
 import { computed, ref, watch } from 'vue'
-import { Eye, Play, Save, Settings, PanelBottom } from '@lucide/vue'
+import { Eye, Play, Save, Settings, PanelBottom, ListChecks } from '@lucide/vue'
 import { api } from '@/adapter/client'
 import { apiErrorMessage } from '@/adapter/apiError'
 import { renderConfigurationSchema } from '@/adapter/renderConfigurationSchema'
@@ -21,12 +21,13 @@ const props = withDefaults(
     panelId?: string
     initialContent?: string
     settingsOpen?: boolean
+    bindingsOpen?: boolean
     previewing?: boolean
     actionError?: string | null
   }>(),
   { initialContent: '', panelId: '', actionError: null },
 )
-const emit = defineEmits<{ settings: []; preview: [] }>()
+const emit = defineEmits<{ settings: []; bindings: []; preview: [] }>()
 const files = useProjectFileStore()
 const drafts = useEditorDraftStore()
 const documents = useDocumentDraftStore()
@@ -170,6 +171,17 @@ watch(
       <div class="toolbar-actions">
         <slot name="views" />
         <slot name="configuration" />
+        <button
+          v-if="documentKind === 'peel'"
+          class="icon-button"
+          :title="t('expectedBindings')"
+          :aria-label="t('expectedBindings')"
+          :aria-expanded="bindingsOpen"
+          :aria-controls="`script-bindings-${documentId}`"
+          @click="emit('bindings')"
+        >
+          <ListChecks :size="16" aria-hidden="true" />
+        </button>
         <button
           class="icon-button"
           :title="t('showOutput')"
