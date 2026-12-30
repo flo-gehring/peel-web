@@ -32,6 +32,30 @@ jobs:
           if not dynamic.subnet_of(subnet) or backend not in subnet or backend in dynamic:
               sys.exit(f"Backend {backend} must be in {subnet} and outside the dynamic pool {dynamic}")
           PY
+      - name: Start Grafana and verify provisioned alert rules
+        timeout-minutes: 4
+        env:
+          PEEL_ALERT_EMAIL: operator@example.invalid
+          PEEL_GRAFANA_ADMIN_PASSWORD: grafana-ci-only
+          PEEL_MAIL_FROM: monitoring@example.invalid
+          SPRING_MAIL_HOST: smtp.example.invalid
+        run: |
+          set -euo pipefail
+          compose=(docker compose --project-name peel-grafana-ci --env-file "$RUNNER_TEMP/peel.env"
+            -f compose.prod.yaml -f compose.monitoring.yaml)
+          cleanup() {
+            if [[ $? != 0 ]]; then
+              "${compose[@]}" logs --tail=100 grafana || true
+            fi
+            "${compose[@]}" down --volumes
+          }
+          trap cleanup EXIT
+          "${compose[@]}" up -d --no-deps grafana
+          api=http://127.0.0.1:3000/api
+          curl -fsS --retry 20 --retry-delay 2 --retry-all-errors "$api/health" |
+            jq -e '.database == "ok"'
+          curl -fsS -u "admin:$PEEL_GRAFANA_ADMIN_PASSWORD" "$api/v1/provisioning/alert-rules" |
+            jq -e 'map(.uid) | contains(["peel-backend-unavailable", "peel-mongo-unavailable", "peel-infrastructure-failures"])'
 
   frontend:
     runs-on: ubuntu-latest
