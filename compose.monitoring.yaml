@@ -36,6 +36,17 @@ services:
       - prometheus-data:/prometheus
     networks: [monitoring]
 
+  backup-metrics:
+    <<: *monitoring-defaults
+    image: prom/node-exporter:v1.9.1
+    command:
+      - --collector.disable-defaults
+      - --collector.textfile
+      - --collector.textfile.directory=/metrics
+    volumes:
+      - backup-metrics:/metrics:ro
+    networks: [monitoring]
+
   grafana:
     <<: *monitoring-defaults
     image: grafana/grafana:13.4.1
@@ -84,3 +95,4 @@ networks:
 volumes:
   prometheus-data:
   grafana-data:
+  backup-metrics:

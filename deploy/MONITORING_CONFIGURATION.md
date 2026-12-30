@@ -84,3 +84,7 @@ Prometheus erfasst die Metriken alle 30 Sekunden, mit bis zu 14 Tagen Aufbewahru
 peel_compose config --quiet
 peel_compose up -d --no-deps --force-recreate grafana
 ```
+
+## Backup-Überwachung
+
+Das Monitoring enthält einen privaten Textfile-Exporter für den Backup-Dienst. Nach der Einrichtung werden fehlgeschlagene Sicherungen, Integritätsprüfungen und ein mehr als 26 Stunden alter Sicherungsstand gemeldet. Die Überwachung benötigt keinen zusätzlichen öffentlichen Port. Vor der ersten Sicherung sind keine Backup-Ergebnismetriken vorhanden. Einrichtung und Test: [Backup-Anleitung](BACKUP_CONFIGURATION.md).

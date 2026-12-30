@@ -11,3 +11,11 @@ scrape_configs:
       - source_labels: [__name__]
         regex: peel_.*
         action: keep
+
+  - job_name: peel-backup
+    static_configs:
+      - targets: ['backup-metrics:9100']
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: peel_backup_.*|node_textfile_scrape_error
+        action: keep
