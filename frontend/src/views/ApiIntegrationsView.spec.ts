@@ -2,6 +2,7 @@ import { api } from '@/adapter/client'
 import { useAuthStore } from '@/stores/auth'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ApiIntegrationsView from './ApiIntegrationsView.vue'
 
@@ -19,19 +20,28 @@ const token = {
 }
 const secret = 'peel_pat_token-id.test-secret'
 
-async function open(tokens: unknown[] = []) {
+async function open(
+  tokens: unknown[] = [],
+  projects: unknown[] = [{ name: 'Finance', projectIdApi: { id: 'project' } }],
+  path = '/integrations',
+) {
   client.GET.mockImplementation(
     async (path) =>
       ({
         response: { ok: true },
-        data:
-          path === '/api/me/tokens'
-            ? tokens
-            : [{ name: 'Finance', projectIdApi: { id: 'project' } }],
+        data: path === '/api/me/tokens' ? tokens : projects,
       }) as never,
   )
   const pinia = createPinia()
-  const wrapper = mount(ApiIntegrationsView, { global: { plugins: [pinia] } })
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', name: 'home', component: { template: '<div />' } },
+      { path: '/integrations', name: 'integrations', component: ApiIntegrationsView },
+    ],
+  })
+  await router.push(path)
+  const wrapper = mount(ApiIntegrationsView, { global: { plugins: [pinia, router] } })
   await flushPromises()
   return { wrapper, auth: useAuthStore(pinia) }
 }
@@ -40,6 +50,30 @@ beforeEach(() => vi.resetAllMocks())
 afterEach(() => vi.unstubAllGlobals())
 
 describe('API integrations', () => {
+  it('shows a prominent project creation action and mentions joining when no project is available', async () => {
+    const { wrapper } = await open([], [])
+    expect(wrapper.get('.project-empty-state').text()).toContain(
+      'join an existing project by invitation',
+    )
+    expect(wrapper.get('.project-empty-state a').text()).toBe('Create project')
+    expect(wrapper.get('.project-empty-state a').attributes('href')).toBe('/?create=api-token')
+    expect(wrapper.find('.token-form').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('selects the returned project even when multiple projects exist', async () => {
+    const { wrapper } = await open(
+      [],
+      [
+        { name: 'Finance', projectIdApi: { id: 'project' } },
+        { name: 'Labels', projectIdApi: { id: 'labels' } },
+      ],
+      '/integrations?project=labels',
+    )
+    expect(wrapper.get('select').element.value).toBe('labels')
+    wrapper.unmount()
+  })
+
   it('creates a project-bound token and shows the secret only until dismissed', async () => {
     client.POST.mockResolvedValue({ data: { metadata: token, token: secret } } as never)
     const { wrapper } = await open()

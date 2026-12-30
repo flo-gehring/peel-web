@@ -4,6 +4,7 @@ import { formatDateTime, t, type MessageKey } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
 import type { components } from '@/types/api'
 import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 
 type Scope = components['schemas']['ApiTokenScope']
 type Token = components['schemas']['ApiTokenSummary']
@@ -52,6 +53,7 @@ const statusLabels: Record<Token['status'], MessageKey> = {
   REVOKED: 'apiTokenRevoked',
 }
 const auth = useAuthStore()
+const route = useRoute()
 const projects = ref<Project[]>([])
 const tokens = ref<Token[]>([])
 const name = ref('')
@@ -123,7 +125,14 @@ async function load() {
     if (!tokenResponse.response.ok || !projectResponse.response.ok) throw new Error()
     tokens.value = tokenResponse.data ?? []
     projects.value = (projectResponse.data ?? []).filter((project) => project.state !== 'DELETING')
-    if (projects.value.length === 1) projectId.value = projects.value[0]?.projectIdApi?.id ?? ''
+    const requestedProject = route.query.project
+    if (
+      typeof requestedProject === 'string' &&
+      projects.value.some((project) => project.projectIdApi?.id === requestedProject)
+    ) {
+      projectId.value = requestedProject
+    } else if (projects.value.length === 1)
+      projectId.value = projects.value[0]?.projectIdApi?.id ?? ''
   } catch {
     error.value = 'apiTokenLoadError'
   } finally {
@@ -217,7 +226,13 @@ onMounted(load)
       </section>
       <section aria-labelledby="create-token">
         <h2 id="create-token">{{ t('apiTokenCreate') }}</h2>
-        <p v-if="projects.length === 0">{{ t('apiTokenNoProjects') }}</p>
+        <div v-if="projects.length === 0" class="project-empty-state">
+          <h3>{{ t('apiTokenNoProjectsTitle') }}</h3>
+          <p>{{ t('apiTokenNoProjects') }}</p>
+          <RouterLink class="primary-button" :to="{ name: 'home', query: { create: 'api-token' } }">
+            {{ t('apiTokenCreateProject') }}
+          </RouterLink>
+        </div>
         <form v-else @submit.prevent="create">
           <fieldset :disabled="saving || !!issued" class="token-form">
             <label>{{ t('name') }} <input v-model="name" required maxlength="100" /></label>
@@ -293,6 +308,33 @@ onMounted(load)
 }
 .integrations-page section {
   margin-block: 1.5rem;
+}
+.project-empty-state {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  padding: clamp(1rem, 3vw, 2rem);
+  background: var(--peel-surface);
+  border: 1px solid var(--peel-border);
+  border-radius: 12px;
+}
+.project-empty-state h3,
+.project-empty-state p {
+  margin: 0;
+}
+.project-empty-state p {
+  color: var(--peel-muted);
+}
+.project-empty-state a {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 14px;
+  border: 1px solid var(--peel-accent);
+  border-radius: 8px;
+  text-decoration: none;
+}
+.project-empty-state a:hover {
+  filter: brightness(1.1);
 }
 .token-form {
   border: 0;

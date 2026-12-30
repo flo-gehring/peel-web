@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { t } from '@/i18n'
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { Printer, Settings } from '@lucide/vue'
 import { useProjectStore } from '@/stores/projects'
 import peelLogo from '@/assets/peel-logo.png'
@@ -19,6 +19,8 @@ function startTutorial() {
 }
 
 const router = useRouter()
+const route = useRoute()
+const fromIntegrations = computed(() => route.query.create === 'api-token')
 const projectStore = useProjectStore()
 const newProjectName = ref('')
 const nameInput = ref<HTMLInputElement | null>(null)
@@ -79,6 +81,10 @@ async function openCreate(): Promise<void> {
 }
 async function cancelCreate(): Promise<void> {
   if (isCreating.value) return
+  if (fromIntegrations.value) {
+    await router.push({ name: 'integrations' })
+    return
+  }
   showCreate.value = false
   guided.value = false
   newProjectName.value = ''
@@ -106,7 +112,11 @@ async function createProject(): Promise<void> {
     const project = await projectStore.createProject(name)
     const id = project.projectIdApi?.id
     if (!id) throw new Error(t('missingProjectId'))
-    await router.push({ name: 'project', params: { projectId: id } })
+    await router.push(
+      fromIntegrations.value
+        ? { name: 'integrations', query: { project: id } }
+        : { name: 'project', params: { projectId: id } },
+    )
   } catch {
     createError.value = t('theProjectCouldNotBeCreatedPleaseTryAgain')
   } finally {
@@ -114,6 +124,9 @@ async function createProject(): Promise<void> {
   }
 }
 onMounted(loadProjects)
+onMounted(() => {
+  if (fromIntegrations.value) void openCreate()
+})
 watch(
   () => auth.userId,
   (userId) => {
