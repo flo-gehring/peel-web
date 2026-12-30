@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { useRunBindingsStore } from './runBindings'
+import { stringifyScriptJson } from '@/adapter/scriptJson'
 
 describe('run bindings', () => {
   beforeEach(() => {
@@ -65,5 +66,17 @@ describe('run bindings', () => {
     const store = useRunBindingsStore()
     store.fillExpectedBindings(['constructor', '__proto__'])
     expect(store.parseBindings()).toEqual(JSON.parse('{"constructor":0,"__proto__":0}'))
+  })
+
+  it('preserves large integers, decimal precision and exponents through fill and serialization', () => {
+    const store = useRunBindingsStore()
+    store.setRawJson('{"integer":9007199254740993,"decimal":0.1234567890123456789,"large":1e309}')
+    store.fillExpectedBindings(['extra'])
+    const serialized = stringifyScriptJson(store.parseBindings())
+    expect(serialized).toBe(
+      '{"integer":9007199254740993,"decimal":0.1234567890123456789,"large":1e309,"extra":0}',
+    )
+    store.setRawJson('9007199254740993')
+    expect(store.parseBindings()).toBeNull()
   })
 })

@@ -13,6 +13,7 @@ import { useRouter } from 'vue-router'
 import FileSettings from './FileSettings.vue'
 import RenderPreviewPanel from './RenderPreviewPanel.vue'
 import { apiErrorMessage } from '@/adapter/apiError'
+import { scriptBodySerializer } from '@/adapter/scriptJson'
 import { useProjectFileStore } from '@/stores/projectFiles'
 import { api } from '@/adapter/client'
 import type { DocumentDraft } from '@/stores/documentDrafts'
@@ -185,6 +186,7 @@ async function previewDocument(): Promise<void> {
   )
   try {
     const { data, error } = await api.POST('/api/documents/preview', {
+      bodySerializer: scriptBodySerializer,
       body: {
         projectId: { id: projectId },
         document: current.document,

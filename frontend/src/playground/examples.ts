@@ -1,12 +1,5 @@
-import type { ExpectedBinding } from '@/stores/projectFiles'
+import type { ScriptDraft } from './scriptDraft'
 import type { MessageKey } from '@/i18n'
-
-export type ScriptDraft = {
-  name: string
-  source: string
-  expectedBindings: ExpectedBinding[]
-  bindingsJson: string
-}
 
 export const examples: { id: string; label: MessageKey; draft: Omit<ScriptDraft, 'name'> }[] = [
   {
@@ -39,11 +32,3 @@ export const examples: { id: string; label: MessageKey; draft: Omit<ScriptDraft,
     },
   },
 ]
-
-export function copyDraft(draft: ScriptDraft): ScriptDraft {
-  return { ...draft, expectedBindings: draft.expectedBindings.map((binding) => ({ ...binding })) }
-}
-
-export function blankDraft(): ScriptDraft {
-  return { name: '', source: '', expectedBindings: [], bindingsJson: '{}' }
-}

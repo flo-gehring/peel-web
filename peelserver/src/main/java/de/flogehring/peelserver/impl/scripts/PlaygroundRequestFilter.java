@@ -1,6 +1,8 @@
 package de.flogehring.peelserver.impl.scripts;
 
 import de.flogehring.peelserver.api.error.ApiErrorResponse;
+import de.flogehring.peelserver.impl.monitoring.OperationMetrics;
+import de.flogehring.peelserver.impl.run.ComputeMode;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletException;
@@ -21,11 +23,13 @@ import java.util.concurrent.Semaphore;
 @Component
 public class PlaygroundRequestFilter extends OncePerRequestFilter {
     private final ObjectMapper mapper;
+    private final OperationMetrics metrics;
     private final Semaphore publicRequests = new Semaphore(8);
     private final Semaphore personalRequests = new Semaphore(8);
 
-    public PlaygroundRequestFilter(ObjectMapper mapper) {
+    public PlaygroundRequestFilter(ObjectMapper mapper, OperationMetrics metrics) {
         this.mapper = mapper;
+        this.metrics = metrics;
     }
 
     @Override protected boolean shouldNotFilter(HttpServletRequest request) {
@@ -41,19 +45,23 @@ public class PlaygroundRequestFilter extends OncePerRequestFilter {
             return;
         }
         boolean publicRequest = path(request).startsWith("/api/playground/");
-        int maxBytes = publicRequest ? 128 * 1024 : 512 * 1024;
+        String operation = publicRequest ? "public_playground_ingress" : "personal_playground_ingress";
+        int maxBytes = (publicRequest ? ComputeMode.PUBLIC_PLAYGROUND : ComputeMode.PERSONAL_PLAYGROUND).requestBytes();
         var slots = publicRequest ? publicRequests : personalRequests;
         if (!slots.tryAcquire()) {
+            metrics.failure(operation, OperationMetrics.Failure.WORKER_BUSY);
             error(response, 503, "worker_busy", "Playground is busy. Try again shortly.");
             return;
         }
         try {
             if (request.getContentLengthLong() > maxBytes) {
+                metrics.failure(operation, OperationMetrics.Failure.RESOURCE_LIMIT);
                 error(response, 413, "playground_input_too_large", "Playground request is too large.");
                 return;
             }
             byte[] body = request.getInputStream().readNBytes(maxBytes + 1);
             if (body.length > maxBytes) {
+                metrics.failure(operation, OperationMetrics.Failure.RESOURCE_LIMIT);
                 error(response, 413, "playground_input_too_large", "Playground request is too large.");
                 return;
             }

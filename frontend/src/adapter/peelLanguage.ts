@@ -1,8 +1,9 @@
 import type * as Monaco from 'monaco-editor'
 import { api } from '@/adapter/client'
 import { t } from '@/i18n'
+import { retryAfterSeconds } from '@/adapter/retryAfter'
 import type { components } from '@/types/api'
-import type { ExpectedBinding } from '@/stores/projectFiles'
+import type { ExpectedBinding } from '@/types/script'
 
 type Analysis = components['schemas']['AnalysisResult']
 type Symbol = NonNullable<Analysis['symbols']>[number]
@@ -297,19 +298,35 @@ export function bindPeelModel(
     const snapshot = context()
     const expectedBindings = snapshot.expectedBindings.map((binding) => ({ ...binding }))
     const script = model.getValue()
-    timer = setTimeout(async () => {
+    const attempt = async (retries: number) => {
+      if (disposed || generation !== requestGeneration || model.isDisposed()) return
       controller = new AbortController()
       try {
-        const { data, error, response } = await transport(snapshot, script, expectedBindings, controller.signal)
-        if (disposed || model.isDisposed()) return
+        const { data, error, response } = await transport(
+          snapshot,
+          script,
+          expectedBindings,
+          controller.signal,
+        )
+        if (disposed || generation !== requestGeneration || model.isDisposed()) return
         if (response?.status === 429) {
-          const seconds = Number(response.headers.get('Retry-After') ?? 60)
-          retryAt = Math.max(retryAt, Date.now() + (Number.isFinite(seconds) ? Math.max(1, seconds) : 60) * 1000)
+          const seconds = retryAfterSeconds(response, 60)
+          retryAt = Math.max(retryAt, Date.now() + seconds * 1000)
           availability(false)
-          refresh()
+          if (retries < 3) timer = setTimeout(() => void attempt(retries + 1), seconds * 1000)
           return
         }
-        if (generation !== requestGeneration) return
+        if (response?.status === 503) {
+          availability(false)
+          if (retries < 3)
+            timer = setTimeout(
+              () => void attempt(retries + 1),
+              response.headers.has('Retry-After')
+                ? retryAfterSeconds(response, 1) * 1000
+                : 500 * 2 ** retries,
+            )
+          return
+        }
         if (error || !data) {
           availability(false)
           return
@@ -334,7 +351,8 @@ export function bindPeelModel(
       } catch {
         if (!disposed && generation === requestGeneration) availability(false)
       }
-    }, Math.max(300, retryAt - Date.now()))
+    }
+    timer = setTimeout(() => void attempt(0), Math.max(300, retryAt - Date.now()))
   }
   const contentListener = model.onDidChangeContent(refresh)
   refresh()

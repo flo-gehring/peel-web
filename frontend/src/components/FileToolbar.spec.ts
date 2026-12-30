@@ -44,7 +44,7 @@ describe('shared file toolbar', () => {
     setActivePinia(createPinia())
     useProjectStore().activeProject = { projectIdApi: { id: 'project' }, state: 'ACTIVE' }
     mockApi.PUT.mockResolvedValue({
-      data: { trace: { step: 1 }, result: { value: 1 } },
+      data: JSON.stringify({ trace: { step: 1 }, result: { value: 1 } }),
       error: undefined,
     })
   })
@@ -61,6 +61,9 @@ describe('shared file toolbar', () => {
     await flushPromises()
 
     expect(mockApi.PUT).toHaveBeenCalledWith('/api/scripts/run', {
+      bodySerializer: expect.any(Function),
+      signal: expect.any(AbortSignal),
+      parseAs: 'text',
       body: {
         projectId: { id: 'project' },
         script: 'unsaved script',

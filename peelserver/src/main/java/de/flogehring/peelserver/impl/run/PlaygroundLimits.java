@@ -1,36 +1,24 @@
 package de.flogehring.peelserver.impl.run;
 
-import de.flogehring.peelserver.impl.auth.AuthRequestException;
-import java.nio.charset.StandardCharsets;
+import de.flogehring.peelserver.api.error.ApiRequestException;
 import java.util.List;
 import java.util.Map;
 
 public final class PlaygroundLimits {
+    private static final tools.jackson.databind.json.JsonMapper JSON = ComputeJson.mapper();
     private PlaygroundLimits() {}
 
     public static void source(String script, List<ExpectedBinding> expected, ComputeMode mode) {
-        int sourceLimit = mode == ComputeMode.PUBLIC_PLAYGROUND ? 16 * 1024 : 64 * 1024;
-        if (script == null || script.length() > sourceLimit || script.getBytes(StandardCharsets.UTF_8).length > sourceLimit * (mode == ComputeMode.PUBLIC_PLAYGROUND ? 1 : 4))
-            throw tooLarge("Script");
-        if (expected == null || expected.size() > (mode == ComputeMode.PUBLIC_PLAYGROUND ? 64 : 256))
-            throw tooLarge("Expected bindings");
-        long length = 0;
-        for (var binding : expected) {
-            if (binding == null || binding.name() == null || binding.description() == null)
-                throw new IllegalArgumentException("Invalid expected binding");
-            length += (long) binding.name().length() + binding.description().length();
-        }
-        if (length > (mode == ComputeMode.PUBLIC_PLAYGROUND ? 16 * 1024 : 64 * 1024)) throw tooLarge("Expected bindings");
-        ExpectedBindings.validate(expected);
+        mode.inputLimits().validate(script, expected, PlaygroundLimits::tooLarge);
     }
 
     public static void bindings(Map<String, Object> bindings, ComputeMode mode) {
         if (bindings == null) throw new IllegalArgumentException("Bindings must be a JSON object");
-        int maxDepth = mode == ComputeMode.PUBLIC_PLAYGROUND ? 16 : 32;
-        int maxBytes = mode == ComputeMode.PUBLIC_PLAYGROUND ? 32 * 1024 : 128 * 1024;
+        int maxDepth = mode.bindingDepth();
+        int maxBytes = mode.bindingBytes();
         int[] remainingNodes = { 8192 };
         checkValue(bindings, 0, maxDepth, remainingNodes);
-        if (PeelScriptWorker.JSON.writeValueAsBytes(bindings).length > maxBytes) throw tooLarge("Bindings");
+        if (JSON.writeValueAsBytes(bindings).length > maxBytes) throw tooLarge("Bindings");
     }
 
     private static void checkValue(Object value, int depth, int maxDepth, int[] remainingNodes) {
@@ -47,7 +35,11 @@ public final class PlaygroundLimits {
         }
     }
 
-    public static AuthRequestException tooLarge(String field) {
-        return new AuthRequestException(413, "playground_input_too_large", field + " exceeds the playground size limit.");
+    public static ApiRequestException tooLarge(String field) {
+        return new ApiRequestException(413, "playground_input_too_large", field + " exceeds the playground size limit.");
+    }
+
+    public static ApiRequestException tooLarge(ScriptInputLimits.Field field) {
+        return tooLarge(field == ScriptInputLimits.Field.SOURCE ? "Script" : "Expected bindings");
     }
 }

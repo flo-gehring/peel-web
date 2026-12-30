@@ -14,7 +14,6 @@ import java.util.concurrent.Semaphore;
 
 @Service
 public class PeelExecutionService {
-    private static final int MAX_SCRIPT_LENGTH = 64 * 1024;
     private final long timeoutMs;
     private final PeelScriptWorker.Limits limits;
     private final Semaphore childProcessSlots;
@@ -64,11 +63,8 @@ public class PeelExecutionService {
         try {
             if (!childProcessSlots.tryAcquire()) throw busy();
             try {
-                long deadline = mode.isPlayground() ? Math.min(timeoutMs, 5000) : timeoutMs;
-                var selectedLimits = publicRun
-                        ? new PeelScriptWorker.Limits(Math.min(limits.timeoutMs(), 4000), Math.min(limits.maxSteps(), 25000),
-                            Math.min(limits.maxDepth(), 32), Math.min(limits.maxTraceUnits(), 100000), limits.maxValueSize())
-                        : limits;
+                long deadline = mode.runDeadline(timeoutMs);
+                var selectedLimits = mode.executionLimits(limits);
                 var result = ChildComputeProcess.run(new PeelScriptWorker.Input(script, bindings, selectedLimits, mode.outputLimit()),
                         PeelScriptWorker.Output.class, PeelScriptWorker.class, "--peel-script-worker",
                         deadline, mode.outputLimit(), "script");
@@ -94,8 +90,7 @@ public class PeelExecutionService {
     }
 
     static void requireScriptSize(String script) {
-        if (script.length() > MAX_SCRIPT_LENGTH) {
-            throw new IllegalArgumentException("PEEL scripts can contain at most 65,536 characters");
-        }
+        ComputeMode.PROJECT.inputLimits().validateSource(script, field ->
+                new IllegalArgumentException("PEEL scripts can contain at most 65,536 characters"));
     }
 }

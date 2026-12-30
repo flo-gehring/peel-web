@@ -61,10 +61,10 @@ public class BindingsMapper {
             return new Number.Decimal(BigDecimal.valueOf(doubleValue));
         }
         if (value instanceof BigInteger bigInteger) {
-            return new Number.Decimal(new BigDecimal(bigInteger));
+            return decimal(new BigDecimal(bigInteger));
         }
         if (value instanceof BigDecimal bigDecimal) {
-            return new Number.Decimal(bigDecimal);
+            return decimal(bigDecimal);
         }
         if (value instanceof List<?> listValue) {
             return PeelValue.Collection.peelList(listValue.stream().map(this::toPeelValue).toList());
@@ -81,5 +81,12 @@ public class BindingsMapper {
             return PeelValue.Collection.peelMap(Map.copyOf(converted));
         }
         throw new IllegalArgumentException("unsupported binding value type: " + value.getClass().getName());
+    }
+
+    private static Number.Decimal decimal(BigDecimal value) {
+        // A short exponent literal can expand into a huge decimal during calculation or formatting.
+        if (value.precision() > 65536 || Math.abs((long) value.scale()) > 65536)
+            throw new BindingInputException("script_resource_limit", "Numeric binding exceeds the decimal size limit.", Map.of());
+        return new Number.Decimal(value);
     }
 }

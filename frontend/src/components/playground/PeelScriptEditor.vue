@@ -4,7 +4,7 @@ import VueMonacoEditor from '@/adapter/monacoEditor'
 import { definePeelEditorTheme, peelEditorOptions } from '@/adapter/editorTheme'
 import { registerPeelLanguage, bindPeelModel, type AnalysisTransport } from '@/adapter/peelLanguage'
 import { t } from '@/i18n'
-import type { ExpectedBinding } from '@/stores/projectFiles'
+import type { ExpectedBinding } from '@/types/script'
 import type * as Monaco from 'monaco-editor'
 
 const source = defineModel<string>({ required: true })

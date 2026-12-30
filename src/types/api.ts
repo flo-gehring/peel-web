@@ -1943,34 +1943,7 @@ export interface operations {
                 };
             };
             /** @description Playground request failed */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Playground request failed */
             403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Playground request failed */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Playground request failed */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1989,6 +1962,15 @@ export interface operations {
             };
             /** @description Playground request failed */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Playground request failed */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2110,25 +2092,7 @@ export interface operations {
                 };
             };
             /** @description Playground request failed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Playground request failed */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Playground request failed */
-            429: {
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2226,7 +2190,7 @@ export interface operations {
                 };
             };
             /** @description Playground request failed */
-            429: {
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2311,16 +2275,7 @@ export interface operations {
                 };
             };
             /** @description Playground request failed */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Playground request failed */
-            429: {
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2389,24 +2344,6 @@ export interface operations {
                 };
             };
             /** @description Playground request failed */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Playground request failed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Playground request failed */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -2417,6 +2354,15 @@ export interface operations {
             };
             /** @description Playground request failed */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Playground request failed */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2916,34 +2862,7 @@ export interface operations {
                 };
             };
             /** @description Playground request failed */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Playground request failed */
             403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Playground request failed */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Playground request failed */
-            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2962,6 +2881,15 @@ export interface operations {
             };
             /** @description Playground request failed */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Playground request failed */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3070,34 +2998,7 @@ export interface operations {
                 };
             };
             /** @description Playground request failed */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Playground request failed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Playground request failed */
-            413: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Playground request failed */
-            429: {
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3166,15 +3067,6 @@ export interface operations {
                 };
             };
             /** @description Playground request failed */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Playground request failed */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3193,7 +3085,7 @@ export interface operations {
                 };
             };
             /** @description Playground request failed */
-            429: {
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -3262,24 +3154,6 @@ export interface operations {
                 };
             };
             /** @description Playground request failed */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Playground request failed */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Playground request failed */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -3290,6 +3164,15 @@ export interface operations {
             };
             /** @description Playground request failed */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Playground request failed */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

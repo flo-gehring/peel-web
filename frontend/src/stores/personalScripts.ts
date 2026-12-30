@@ -2,7 +2,7 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import { api } from '@/adapter/client'
 import { apiErrorMessage } from '@/adapter/apiError'
-import { blankDraft, copyDraft, type ScriptDraft } from '@/playground/examples'
+import { blankDraft, copyDraft, type ScriptDraft } from '@/playground/scriptDraft'
 import type { components } from '@/types/api'
 
 type Detail = components['schemas']['PersonalScriptDetail']
@@ -132,17 +132,15 @@ export const usePersonalScriptsStore = defineStore('personalScripts', () => {
       params: { path: { id }, query: { expectedVersion: version } },
     })
     assertCurrent(started)
-    if (!response.ok || error) throw new PersonalScriptError(response.status, error)
+    // A lost successful delete response can be retried. Missing and foreign IDs remain indistinguishable.
+    if (response.status !== 404 && (!response.ok || error))
+      throw new PersonalScriptError(response.status, error)
     items.value = items.value.filter((item) => item.id !== id)
     clearDraft()
   }
   function reset() {
     if (baseline.value) draft.value = state(baseline.value)
     else start()
-  }
-  function copyAsNew(name: string) {
-    if (!draft.value) return
-    start({ ...copyDraft(draft.value), name })
   }
   return {
     items,
@@ -158,7 +156,6 @@ export const usePersonalScriptsStore = defineStore('personalScripts', () => {
     save,
     remove,
     reset,
-    copyAsNew,
     clearDraft,
     clear,
   }

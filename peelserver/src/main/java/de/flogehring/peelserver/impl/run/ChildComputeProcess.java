@@ -14,12 +14,15 @@ import java.util.concurrent.TimeUnit;
 
 /** A bounded child process for calculations that must not exhaust the shared worker JVM. */
 final class ChildComputeProcess {
+    static final tools.jackson.databind.json.JsonMapper JSON = ComputeJson.mapper();
+    static final int RESOURCE_LIMIT_EXIT = 2;
+    static final class OutputLimitException extends IOException {}
     private ChildComputeProcess() {}
 
     static <T> T run(Object input, Class<T> output, Class<?> entryPoint, String option,
                      long timeoutMs, long maxBytes, String operation) {
         try (var exchange = new Exchange(Files.createTempDirectory("peel-compute-"))) {
-            PeelScriptWorker.JSON.writeValue(exchange.input().toFile(), input);
+            JSON.writeValue(exchange.input().toFile(), input);
             var builder = new ProcessBuilder(command(exchange, entryPoint, option))
                     .redirectOutput(ProcessBuilder.Redirect.DISCARD)
                     .redirectError(ProcessBuilder.Redirect.DISCARD);
@@ -29,11 +32,11 @@ final class ChildComputeProcess {
                 if (!process.waitFor(timeoutMs, TimeUnit.MILLISECONDS))
                     throw new BindingInputException(operation + "_timeout", "PEEL computation exceeded its time limit.",
                             Map.of("timeoutMs", timeoutMs));
-                if (process.exitValue() == PeelScriptWorker.MEMORY_LIMIT_EXIT
+                if (process.exitValue() == RESOURCE_LIMIT_EXIT
                         || (Files.exists(exchange.output()) && Files.size(exchange.output()) > maxBytes))
                     throw new BindingInputException(operation + "_resource_limit", "PEEL computation exceeded its resource limit.", Map.of());
                 if (process.exitValue() != 0) throw new IllegalStateException("PEEL compute process failed");
-                return PeelScriptWorker.JSON.readValue(exchange.output().toFile(), output);
+                return JSON.readValue(exchange.output().toFile(), output);
             } finally {
                 if (process.isAlive()) {
                     process.destroyForcibly();
@@ -66,9 +69,9 @@ final class ChildComputeProcess {
                 }
             };
             try {
-                PeelScriptWorker.JSON.writeValue(bounded, result);
+                JSON.writeValue(bounded, result);
             } finally {
-                if (bounded.exceeded) Runtime.getRuntime().halt(PeelScriptWorker.MEMORY_LIMIT_EXIT);
+                if (bounded.exceeded) throw new OutputLimitException();
             }
         }
     }

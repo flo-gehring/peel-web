@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { t } from '@/i18n'
 import { Info, Plus, Trash2 } from '@lucide/vue'
-import type { ExpectedBinding } from '@/stores/projectFiles'
+import type { ExpectedBinding } from '@/types/script'
 const props = defineProps<{ documentId: string; modelValue: ExpectedBinding[] }>()
 const emit = defineEmits<{ 'update:modelValue': [ExpectedBinding[]] }>()
 function update(index: number, field: keyof ExpectedBinding, value: string): void {
@@ -10,7 +10,10 @@ function update(index: number, field: keyof ExpectedBinding, value: string): voi
   emit('update:modelValue', bindings)
 }
 function remove(index: number): void {
-  emit('update:modelValue', props.modelValue.filter((_, i) => i !== index))
+  emit(
+    'update:modelValue',
+    props.modelValue.filter((_, i) => i !== index),
+  )
 }
 function add(): void {
   emit('update:modelValue', [...props.modelValue, { name: '', description: '' }])
@@ -38,11 +41,7 @@ function add(): void {
         <Plus :size="17" aria-hidden="true" />
       </button>
     </div>
-    <div
-      v-for="(binding, index) in modelValue"
-      :key="index"
-      class="binding"
-    >
+    <div v-for="(binding, index) in modelValue" :key="index" class="binding">
       <label :for="`binding-name-${documentId}-${index}`">{{ t('name') }}</label>
       <div class="binding-name">
         <input

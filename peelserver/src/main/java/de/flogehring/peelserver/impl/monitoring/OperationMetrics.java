@@ -160,7 +160,7 @@ public class OperationMetrics {
         }
         if (exception instanceof BindingInputException binding && (binding.code().endsWith("_resource_limit")
                 || binding.code().equals("analysis_timeout"))) return Failure.RESOURCE_LIMIT;
-        if (exception instanceof de.flogehring.peelserver.impl.auth.AuthRequestException request) {
+        if (exception instanceof de.flogehring.peelserver.api.error.ApiRequestException request) {
             if (request.status() == 429) return Failure.RATE_LIMITED;
             if (request.status() == 413) return Failure.RESOURCE_LIMIT;
             if (request.status() >= 400 && request.status() < 500) return Failure.INVALID_INPUT;

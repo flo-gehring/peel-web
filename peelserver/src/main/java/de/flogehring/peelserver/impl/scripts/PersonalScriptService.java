@@ -3,7 +3,7 @@ package de.flogehring.peelserver.impl.scripts;
 import de.flogehring.peelserver.api.data.scripts.PersonalScriptData.*;
 import de.flogehring.peelserver.api.error.ResourceNotFoundException;
 import de.flogehring.peelserver.impl.files.FileConflictException;
-import de.flogehring.peelserver.impl.run.ComputeMode;
+import de.flogehring.peelserver.impl.run.ScriptInputLimits;
 import de.flogehring.peelserver.impl.run.ExpectedBinding;
 import de.flogehring.peelserver.impl.run.PlaygroundLimits;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,6 +26,7 @@ import java.util.stream.IntStream;
 
 @Service
 public class PersonalScriptService {
+    private static final ScriptInputLimits DRAFT_LIMITS = new ScriptInputLimits(65536, 262144, 256, 65536);
     private final MongoTemplate mongo;
     private final int maxPerUser;
     // The deployment has one backend. Bounded striped locks serialize the count + insert quota.
@@ -119,7 +120,7 @@ public class PersonalScriptService {
     private static String validate(String name, String source, List<ExpectedBinding> expected, String bindingsJson) {
         if (name == null || name.strip().isEmpty() || name.strip().length() > 120)
             throw new IllegalArgumentException("Script name must contain 1 to 120 characters");
-        PlaygroundLimits.source(source, expected, ComputeMode.PERSONAL_PLAYGROUND);
+        DRAFT_LIMITS.validate(source, expected, PlaygroundLimits::tooLarge);
         // A saved draft may contain incomplete JSON. Execution always validates the parsed object.
         if (bindingsJson == null || bindingsJson.getBytes(StandardCharsets.UTF_8).length > 128 * 1024)
             throw PlaygroundLimits.tooLarge("Bindings");

@@ -21,8 +21,6 @@ import java.util.function.Supplier;
 
 @Service
 public class AnalysisService {
-    private static final int MAX_BINDINGS = 256;
-    private static final int MAX_BINDING_TEXT = 64 * 1024;
     private final Semaphore analysisSlots = new Semaphore(2);
     private final Semaphore publicSlots = new Semaphore(1);
     private WorkerClient remoteWorker;
@@ -53,8 +51,8 @@ public class AnalysisService {
             return withLocalAnalysisSlot(() -> {
                 var output = ChildComputeProcess.run(new PlaygroundAnalysisWorker.Input(script, bindings, mode.outputLimit()),
                         PlaygroundAnalysisWorker.Output.class, PlaygroundAnalysisWorker.class, "--peel-analysis-worker",
-                        3000, mode.outputLimit(), "analysis");
-                if (output.code() != null) throw new BindingInputException(output.code(), output.message(), Map.of());
+                        mode.analysisDeadline(), mode.outputLimit(), "analysis");
+                if (output.code() != null) throw new BindingInputException(output.code(), output.message(), output.details());
                 return output.result();
             });
         } finally {
@@ -80,23 +78,12 @@ public class AnalysisService {
     }
 
     private AnalysisResult analyzeInCurrentThread(String script, List<ExpectedBinding> bindings) {
-        PeelExecutionService.requireScriptSize(script);
-        if (bindings != null) {
-            if (bindings.size() > MAX_BINDINGS) {
-                throw new IllegalArgumentException("Analysis can accept at most 256 expected bindings");
-            }
-            long textLength = 0;
-            for (var binding : bindings) {
-                if (binding == null || binding.name() == null || binding.description() == null) {
-                    throw new IllegalArgumentException("Expected bindings need a valid PEEL identifier and a description");
-                }
-                textLength += (long) binding.name().length() + binding.description().length();
-                if (textLength > MAX_BINDING_TEXT) {
-                    throw new IllegalArgumentException("Expected binding names and descriptions can contain at most 65,536 characters in total");
-                }
-            }
-        }
-        ExpectedBindings.validate(bindings);
+        var limits = ComputeMode.PROJECT.inputLimits();
+        limits.validate(script, bindings, field -> new IllegalArgumentException(switch (field) {
+            case SOURCE -> "PEEL scripts can contain at most 65,536 characters";
+            case EXPECTED_COUNT -> "Analysis can accept at most 256 expected bindings";
+            case EXPECTED_TEXT -> "Expected binding names and descriptions can contain at most 65,536 characters in total";
+        }));
         return PeelAnalysis.analyze(script, bindings.stream()
                 .map(binding -> new ProvidedSymbol(binding.name(), SymbolKind.VARIABLE, binding.description(), -1)).toList(),
                 RuntimeFactory.defaultSymbols());

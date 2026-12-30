@@ -90,4 +90,14 @@ describe('personal scripts', () => {
     expect(store.draft).toBeNull()
     expect(store.items).toEqual([])
   })
+
+  it('treats a repeated delete of an already missing script as complete', async () => {
+    const store = usePersonalScriptsStore()
+    mock.GET.mockResolvedValueOnce({ data: initial } as never)
+    await store.open(initial.id)
+    mock.DELETE.mockResolvedValueOnce({ response: { status: 404, ok: false }, error: {} } as never)
+    await store.remove()
+    expect(store.draft).toBeNull()
+    expect(store.activeId).toBeNull()
+  })
 })

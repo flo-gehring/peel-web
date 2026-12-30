@@ -2,11 +2,12 @@
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { t } from '@/i18n'
 import { api } from '@/adapter/client'
-import { apiErrorMessage } from '@/adapter/apiError'
+import { scriptBodySerializer } from '@/adapter/scriptJson'
+import { useScriptExecution } from '@/composables/useScriptExecution'
 import type { AnalysisTransport } from '@/adapter/peelLanguage'
 import { createRunBindingsState } from '@/stores/runBindings'
 import { createRunOutputState } from '@/stores/runOutput'
-import type { ExpectedBinding } from '@/stores/projectFiles'
+import type { ExpectedBinding } from '@/types/script'
 import PeelScriptEditor from './PeelScriptEditor.vue'
 import ExpectedBindingsEditor from '@/components/ExpectedBindingsEditor.vue'
 import BindingsEditor from '@/components/BindingsEditor.vue'
@@ -25,10 +26,8 @@ const expectedNames = computed(() =>
   expected.value.flatMap((binding) => (binding.name ? [binding.name] : [])),
 )
 const expectedOpen = ref(false)
-const retryBlocked = ref(false)
-let retryTimer: ReturnType<typeof setTimeout> | undefined
-let controller: AbortController | undefined
-let disposed = false
+const execution = useScriptExecution(bindings, output)
+const { retryBlocked } = execution
 watch(
   json,
   (value) => {
@@ -52,47 +51,27 @@ const analyze: AnalysisTransport = (_, script, expectedBindings, signal) =>
 
 async function run() {
   if (props.disabled || output.isRunning || retryBlocked.value) return
-  const parsed = bindings.parseBindings()
   const script = source.value
-  const id = output.startRun({
-    panelId: modelPath,
-    name: props.name || t('script'),
-    script,
-    bindings: parsed ?? {},
-    expectedNames: expectedNames.value,
-  })
-  if (!parsed || !script.trim()) {
-    output.setRunError(bindings.parseError || t('noScriptContentAvailableToRun'), id)
-    return
-  }
-  controller = new AbortController()
-  try {
-    const { data, error, response } = await api.PUT(
-      props.mode === 'public' ? '/api/playground/run' : '/api/me/playground/run',
-      {
+  const expectedBindings = expected.value.map((binding) => ({ ...binding }))
+  await execution.execute(
+    {
+      panelId: modelPath,
+      name: props.name || t('script'),
+      script,
+      expectedNames: expectedNames.value,
+    },
+    (parsed, signal) =>
+      api.PUT(props.mode === 'public' ? '/api/playground/run' : '/api/me/playground/run', {
         body: {
           script,
-          expectedBindings: expected.value.map((binding) => ({ ...binding })),
+          expectedBindings,
           bindings: parsed,
         },
-        signal: controller.signal,
-      },
-    )
-    if (disposed) return
-    if (response?.status === 429) {
-      const wait = Number(response.headers.get('Retry-After') ?? 60)
-      const seconds = Number.isFinite(wait) ? Math.max(1, wait) : 60
-      retryBlocked.value = true
-      retryTimer = setTimeout(() => {
-        retryBlocked.value = false
-      }, seconds * 1000)
-      output.setRunError(t('playgroundRetryAfter', { seconds }), id)
-    } else if (error || !data) output.setRunError(apiErrorMessage(error, t('runRequestFailed')), id)
-    else output.setRunSuccess(data, id)
-  } catch (error) {
-    if (disposed) return
-    output.setRunError(error instanceof Error ? error.message : t('unexpectedRunError'), id)
-  }
+        signal,
+        bodySerializer: scriptBodySerializer,
+        parseAs: 'text',
+      }),
+  )
 }
 function shortcut(event: KeyboardEvent) {
   if (!(event.ctrlKey || event.metaKey) || event.altKey || event.isComposing) return
@@ -103,12 +82,7 @@ function shortcut(event: KeyboardEvent) {
     else if (!props.disabled) emit('save')
   }
 }
-onBeforeUnmount(() => {
-  disposed = true
-  controller?.abort()
-  clearTimeout(retryTimer)
-  output.clearRun()
-})
+onBeforeUnmount(execution.dispose)
 </script>
 <template>
   <section class="script-workspace" :inert="disabled" @keydown.capture="shortcut">

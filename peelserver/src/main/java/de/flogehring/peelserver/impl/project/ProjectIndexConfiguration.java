@@ -21,9 +21,6 @@ public class ProjectIndexConfiguration {
             for (Class<?> type : new Class<?>[]{ProjectFile.class, FileContent.ScriptContent.class, FileContent.RenderConfigContent.class, FileContent.DocumentContent.class})
                 mapping.getPersistentEntity(type);
             mongo.indexOps(ProjectFile.class).createIndex(new Index().on("projectId", Sort.Direction.ASC).on("content._class", Sort.Direction.ASC).on("name", Sort.Direction.ASC).unique());
-            var personalScripts = mongo.indexOps(de.flogehring.peelserver.impl.scripts.PersonalScript.class);
-            personalScripts.createIndex(new Index().on("ownerId", Sort.Direction.ASC).on("name", Sort.Direction.ASC).unique());
-            personalScripts.createIndex(new Index().on("ownerId", Sort.Direction.ASC).on("updatedAt", Sort.Direction.DESC));
             mongo.indexOps(ProjectInvitationPersistence.class).createIndex(new Index().on("tokenHash", Sort.Direction.ASC).unique());
             mongo.indexOps(ProjectInvitationPersistence.class).createIndex(new Index().on("projectId", Sort.Direction.ASC));
             mongo.indexOps(ProjectInvitationPersistence.class).createIndex(new Index().on("email", Sort.Direction.ASC).on("expiresAt", Sort.Direction.ASC));

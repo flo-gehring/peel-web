@@ -1,5 +1,7 @@
 package de.flogehring.peelserver.impl.auth;
 
+import de.flogehring.peelserver.api.error.ApiRequestException;
+
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -22,7 +24,7 @@ public final class OutboundMailBudget {
         }
         if (attempts.size() >= hourlyLimit) {
             long retryAfter = Math.max(1, Duration.between(now, attempts.getFirst().plus(Duration.ofHours(1))).toSeconds() + 1);
-            throw new AuthRequestException(429, "rate_limited", "Email sending is temporarily limited. Please try again later.", retryAfter);
+            throw new ApiRequestException(429, "rate_limited", "Email sending is temporarily limited. Please try again later.", retryAfter);
         }
         attempts.addLast(now);
     }

@@ -4,6 +4,7 @@ import { formatDateTime, t } from '@/i18n'
 import { computed, ref } from 'vue'
 import type { createRunOutputState } from '@/stores/runOutput'
 import type { UnwrapNestedRefs } from 'vue'
+import { stringifyScriptJson } from '@/adapter/scriptJson'
 
 const props = defineProps<{ output: UnwrapNestedRefs<ReturnType<typeof createRunOutputState>> }>()
 const output = props.output
@@ -19,9 +20,9 @@ const statusLabel = computed(() =>
         : t('readyToRun'),
 )
 const formattedContent = computed(() => {
-  if (activeTab.value === 'Request') return JSON.stringify(output.request ?? {}, null, 2)
-  if (activeTab.value === 'Trace') return JSON.stringify(output.response?.trace ?? null, null, 2)
-  return JSON.stringify(output.response?.result ?? null, null, 2)
+  if (activeTab.value === 'Request') return stringifyScriptJson(output.request ?? {}, 2)
+  if (activeTab.value === 'Trace') return stringifyScriptJson(output.response?.trace ?? null, 2)
+  return stringifyScriptJson(output.response?.result ?? null, 2)
 })
 const lastRun = computed(() => (output.lastRunAt ? formatDateTime(output.lastRunAt, true) : ''))
 </script>

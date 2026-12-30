@@ -1,5 +1,7 @@
 package de.flogehring.peelserver.impl.auth;
 
+import de.flogehring.peelserver.api.error.ApiRequestException;
+
 import de.flogehring.peelserver.api.data.auth.AuthLinkRequest;
 import de.flogehring.peelserver.impl.monitoring.OperationMetrics;
 import jakarta.mail.internet.AddressException;
@@ -54,7 +56,7 @@ public class AuthLinkService {
             metrics.smtpFailure("smtp_login", exception);
             // A failed delivery must not leave a usable token behind.
             tokens.consume(new OneTimeTokenAuthenticationToken(token.getTokenValue()));
-            throw new AuthRequestException(503, "mail_unavailable", "The sign-in email could not be sent. Please try again later.");
+            throw new ApiRequestException(503, "mail_unavailable", "The sign-in email could not be sent. Please try again later.");
         }
     }
 
@@ -66,7 +68,7 @@ public class AuthLinkService {
             new InternetAddress(email, true).validate();
             return email;
         } catch (AddressException exception) {
-            throw new AuthRequestException(400, "invalid_email", "Enter a valid email address.");
+            throw new ApiRequestException(400, "invalid_email", "Enter a valid email address.");
         }
     }
 
@@ -89,8 +91,8 @@ public class AuthLinkService {
                 : new IpRequests(ip.count() + 1, ip.resetAt()));
     }
 
-    private AuthRequestException limited(Instant now, Instant retryAt) {
-        return new AuthRequestException(429, "rate_limited", "Please wait before requesting another sign-in email.",
+    private ApiRequestException limited(Instant now, Instant retryAt) {
+        return new ApiRequestException(429, "rate_limited", "Please wait before requesting another sign-in email.",
                 Math.max(1, retryAt.getEpochSecond() - now.getEpochSecond() + 1));
     }
 

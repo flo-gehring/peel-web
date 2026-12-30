@@ -22,6 +22,7 @@ class LanguageContractTest {
 
     @Autowired MockMvc mvc;
     @MockitoBean(name = "projectAccessIndexes") InitializingBean projectIndexes;
+    @MockitoBean(name = "personalScriptIndexes") InitializingBean personalIndexes;
     @MockitoBean(name = "userEmailIndex") InitializingBean userIndex;
     @MockitoBean(name = "recoverInterruptedPrintJobs")
     InitializingBean jobRecovery;
@@ -114,5 +115,14 @@ class LanguageContractTest {
                     .andExpect(status().isForbidden());
         mvc.perform(get("/api/me/playground/scripts").header("Authorization", "Bearer test-token"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test void exactNumericValuesSurviveHttpAndChildProcess() throws Exception {
+        var body = "{\"script\":\"amount;\",\"expectedBindings\":[],\"bindings\":{\"amount\":0.1234567890123456789}}";
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/playground/run")
+                        .with(org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf())
+                        .contentType("application/json").content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.result.value").value("0.1234567890123456789"));
     }
 }

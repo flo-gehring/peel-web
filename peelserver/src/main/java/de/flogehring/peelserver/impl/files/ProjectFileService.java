@@ -5,7 +5,7 @@ import de.flogehring.peelserver.api.data.files.FileData.FileSummary;
 import de.flogehring.peelserver.api.data.files.FileData.UpdateFile;
 import de.flogehring.peelserver.api.data.auth.ApiTokenData.Scope;
 import de.flogehring.peelserver.impl.auth.ApiTokenPrincipal;
-import de.flogehring.peelserver.impl.auth.AuthRequestException;
+import de.flogehring.peelserver.api.error.ApiRequestException;
 import de.flogehring.peelserver.impl.project.ProjectAccessService;
 import de.flogehring.peelserver.impl.project.ProjectId;
 import de.flogehring.peelserver.impl.users.SpringUserDetails;
@@ -163,7 +163,7 @@ public class ProjectFileService {
 
     private static void requireWritable(String kind, SpringUserDetails user) {
         if (user instanceof ApiTokenPrincipal token && !token.has(WRITE_SCOPES.get(kind)))
-            throw new AuthRequestException(403, "forbidden", "The token does not allow writing this file type.");
+            throw new ApiRequestException(403, "forbidden", "The token does not allow writing this file type.");
     }
 
     private void validateReferences(ProjectId project, FileContent content) {

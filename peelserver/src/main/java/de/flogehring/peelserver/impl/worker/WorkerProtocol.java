@@ -4,6 +4,7 @@ import de.flogehring.peelserver.api.data.scripts.BlockDefinition;
 import de.flogehring.peelserver.impl.documenttemplates.Document;
 import de.flogehring.peelserver.impl.run.ExpectedBinding;
 import de.flogehring.peelserver.impl.run.ComputeMode;
+import de.flogehring.peelserver.impl.run.ComputeJson;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -18,7 +19,7 @@ import java.util.List;
 import java.util.Map;
 
 final class WorkerProtocol {
-    static final JsonMapper JSON = JsonMapper.builder().build();
+    static final JsonMapper JSON = ComputeJson.mapper();
     static final Duration TASK_TIMEOUT = Duration.ofSeconds(60);
     static final Duration SOCKET_TIMEOUT = TASK_TIMEOUT.plusSeconds(5);
     static final int MAX_CALLS = 6;
