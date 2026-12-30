@@ -52,6 +52,16 @@ afterEach(() => {
 })
 
 describe('Project start page', () => {
+  it('keeps the project heading, creation action and empty state without a tagline', async () => {
+    client.GET.mockImplementation(async (path) => ({
+      data: path === '/api/me/tutorial' ? tutorialState : [],
+    }) as never)
+    await openHome()
+    expect(wrapper.get('.projects-intro').text()).toBe('Projects')
+    expect(wrapper.get('button[aria-controls="new-project-form"]').text()).toContain('New project')
+    expect(wrapper.get('.collection-message').text()).toContain('No projects yet')
+  })
+
   it('only starts the tutorial after successfully creating the practice project', async () => {
     const tutorial = useTutorialStore()
     const router = await openHome()

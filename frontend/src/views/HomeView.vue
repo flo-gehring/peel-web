@@ -136,7 +136,6 @@ watch(
         />
         <div class="projects-intro">
           <h1 id="projects-title">{{ t('projects') }}</h1>
-          <p>{{ t('yourDocumentsScriptsAndRenderConfigurations') }}</p>
         </div>
         <button
           ref="createButton"
@@ -361,10 +360,7 @@ h1 {
   font-weight: 700;
   letter-spacing: -0.04em;
   line-height: 1.2;
-  margin-bottom: 8px;
-}
-.projects-intro p {
-  color: var(--peel-muted);
+  margin: 0;
 }
 .project-collection {
   border: 1px solid var(--peel-border);
@@ -458,9 +454,6 @@ h1 {
   }
   .projects-intro {
     min-width: 180px;
-  }
-  .projects-intro p {
-    font-size: 13px;
   }
   .project-description {
     display: none;
