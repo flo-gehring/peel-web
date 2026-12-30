@@ -4,7 +4,14 @@ import { X } from '@lucide/vue'
 import { useProjectFileStore } from '@/stores/projectFiles'
 import { useProjectStore } from '@/stores/projects'
 withDefaults(
-  defineProps<{ documentId: string; title?: string; showDetails?: boolean; panelId?: string }>(),
+  defineProps<{
+    documentId: string
+    title?: string
+    showDetails?: boolean
+    panelId?: string
+    closeLabel?: string
+    saveHint?: string
+  }>(),
   { showDetails: true },
 )
 const emit = defineEmits<{ close: [] }>()
@@ -20,7 +27,11 @@ const projects = useProjectStore()
   >
     <header>
       <h2>{{ title || t('fileSettings') }}</h2>
-      <button :title="t('closeSettings')" :aria-label="t('closeSettings')" @click="emit('close')">
+      <button
+        :title="closeLabel || t('closeSettings')"
+        :aria-label="closeLabel || t('closeSettings')"
+        @click="emit('close')"
+      >
         <X :size="18" />
       </button>
     </header>
@@ -50,9 +61,10 @@ const projects = useProjectStore()
     </fieldset>
     <p>
       {{
-        showDetails
+        saveHint ||
+        (showDetails
           ? t('useSaveToSaveFileDetailsAndContentTogether')
-          : t('useSaveToSaveDocumentChanges')
+          : t('useSaveToSaveDocumentChanges'))
       }}
     </p>
   </aside>

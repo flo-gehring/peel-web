@@ -4,7 +4,7 @@
 
 ## Speichern und wechseln
 
-Mit dem Zahnrad am Editor bearbeitest du Dateiname und Beschreibung. Speichere mit dem Speichersymbol oder **Strg+S** im Editor. Auch geänderte Metadaten und erwartete Eingaben zählen zum Entwurf.
+Mit dem Zahnrad am Editor bearbeitest du Dateiname und Beschreibung. Bei Skripten öffnet die separate Schaltfläche **Erwartete Eingaben** den Seitenbereich für die Eingabedefinitionen. Speichere mit dem Speichersymbol oder **Strg+S** im Editor. Auch geänderte Metadaten und erwartete Eingaben zählen zum Entwurf.
 
 Beim Tabwechsel bleibt der Entwurf in der laufenden Sitzung erhalten. Speichere vor einem Browserneustart. Die Aktualisierung der Dateiliste lädt eine geöffnete Datei nicht mit fremden Änderungen über deinen Entwurf.
 

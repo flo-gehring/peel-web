@@ -34,6 +34,11 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(ex.getStatusCode()).body(ApiErrorResponse.of("project_error", ex.getReason()));
     }
 
+    @ExceptionHandler(de.flogehring.peelserver.impl.monitoring.OperationMetrics.Unavailable.class)
+    public ResponseEntity<ApiErrorResponse> handleWorkerBusy(de.flogehring.peelserver.impl.monitoring.OperationMetrics.Unavailable ex) {
+        return ResponseEntity.status(ex.getStatusCode()).body(ApiErrorResponse.of(ex.failure.code(), ex.getReason()));
+    }
+
     @ExceptionHandler(org.springframework.web.bind.MethodArgumentNotValidException.class)
     public ResponseEntity<ApiErrorResponse> handleInvalidRequest() {
         return ResponseEntity.badRequest().body(ApiErrorResponse.of("bad_request", "Invalid request fields"));
@@ -44,8 +49,8 @@ public class ApiExceptionHandler {
         return ResponseEntity.badRequest().body(ApiErrorResponse.of("bad_request", "Invalid request body"));
     }
 
-    @ExceptionHandler(de.flogehring.peelserver.impl.auth.AuthRequestException.class)
-    public ResponseEntity<ApiErrorResponse> handleAuth(de.flogehring.peelserver.impl.auth.AuthRequestException ex) {
+    @ExceptionHandler(de.flogehring.peelserver.api.error.ApiRequestException.class)
+    public ResponseEntity<ApiErrorResponse> handleRequest(de.flogehring.peelserver.api.error.ApiRequestException ex) {
         var response = ResponseEntity.status(ex.status());
         if (ex.retryAfter() > 0) response.header("Retry-After", Long.toString(ex.retryAfter()));
         return response.body(ApiErrorResponse.of(ex.code(), ex.getMessage()));

@@ -6,7 +6,7 @@ import FileSettings from './FileSettings.vue'
 import ScriptBindings from './ScriptBindings.vue'
 import VueMonacoEditor from '@/adapter/monacoEditor'
 import { useEditorDraftStore } from '@/stores/editorDrafts'
-import { definePeelEditorTheme } from '@/adapter/editorTheme'
+import { definePeelEditorTheme, peelEditorOptions } from '@/adapter/editorTheme'
 import { registerPeelLanguage, bindPeelModel } from '@/adapter/peelLanguage'
 import { useProjectFileStore } from '@/stores/projectFiles'
 import { useProjectStore } from '@/stores/projects'
@@ -41,6 +41,15 @@ let languageSession: ReturnType<typeof bindPeelModel> | undefined
 let modelListener: { dispose(): void } | undefined
 const toolbar = ref<InstanceType<typeof FileToolbar> | null>(null)
 const settingsOpen = ref(false)
+const bindingsOpen = ref(false)
+function toggleSettings() {
+  settingsOpen.value = !settingsOpen.value
+  bindingsOpen.value = false
+}
+function toggleBindings() {
+  bindingsOpen.value = !bindingsOpen.value
+  settingsOpen.value = false
+}
 
 const panelId = computed(() => props.params?.api?.id || props.params?.id || '')
 const documentId = computed(
@@ -154,20 +163,7 @@ onUnmounted(() => {
 // 5. Monaco configuration options
 const editorOptions = computed(() => ({
   readOnly: projectStore.isReadOnly,
-  // CRITICAL FOR DOCKVIEW: Tells Monaco to observe container size changes
-  // and auto-resize when panel splitters are dragged
-  automaticLayout: true,
-
-  theme: 'peel-dark',
-  'semanticHighlighting.enabled': true,
-  fontSize: 14,
-  fontFamily: "'Fira Code', 'Cascadia Code', Consolas, monospace",
-  minimap: { enabled: false },
-  padding: { top: 16, bottom: 16 },
-  scrollBeyondLastLine: false,
-  tabSize: 4,
-  smoothScrolling: true,
-  cursorBlinking: 'smooth',
+  ...peelEditorOptions,
 }))
 
 // 6. Notify parent or handle content updates
@@ -190,11 +186,23 @@ watch(code, (newVal) => {
       :panel-id="panelId"
       :initial-content="initialContent"
       :settings-open="settingsOpen"
-      @settings="settingsOpen = !settingsOpen"
+      :bindings-open="bindingsOpen"
+      @settings="toggleSettings"
+      @bindings="toggleBindings"
     />
     <div class="editor-body">
-      <FileSettings v-if="settingsOpen" :document-id="documentId" @close="settingsOpen = false">
-        <ScriptBindings v-if="documentKind === 'peel'" :document-id="documentId" />
+      <FileSettings v-if="settingsOpen" :document-id="documentId" @close="settingsOpen = false" />
+      <FileSettings
+        v-if="bindingsOpen && documentKind === 'peel'"
+        :document-id="documentId"
+        :panel-id="`script-bindings-${documentId}`"
+        :title="t('expectedBindings')"
+        :close-label="t('closeExpectedBindings')"
+        :save-hint="t('useSaveToSaveFileDetailsAndContentTogether')"
+        :show-details="false"
+        @close="bindingsOpen = false"
+      >
+        <ScriptBindings :document-id="documentId" />
       </FileSettings>
       <VueMonacoEditor
         v-model:value="code"

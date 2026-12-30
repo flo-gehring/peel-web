@@ -1,5 +1,7 @@
 package de.flogehring.peelserver.impl.auth;
 
+import de.flogehring.peelserver.api.error.ApiRequestException;
+
 import de.flogehring.peelserver.api.data.auth.AuthLinkRequest;
 import de.flogehring.peelserver.impl.monitoring.OperationMetrics;
 import jakarta.mail.internet.AddressException;
@@ -54,7 +56,7 @@ public class AuthLinkService {
             metrics.smtpFailure("smtp_login", exception);
             // A failed delivery must not leave a usable token behind.
             tokens.consume(new OneTimeTokenAuthenticationToken(token.getTokenValue()));
-            throw new AuthRequestException(503, "mail_unavailable", "The sign-in email could not be sent. Please try again later.");
+            throw new ApiRequestException(503, "mail_unavailable", "The sign-in email could not be sent. Please try again later.");
         }
     }
 
@@ -66,14 +68,14 @@ public class AuthLinkService {
             new InternetAddress(email, true).validate();
             return email;
         } catch (AddressException exception) {
-            throw new AuthRequestException(400, "invalid_email", "Enter a valid email address.");
+            throw new ApiRequestException(400, "invalid_email", "Enter a valid email address.");
         }
     }
 
     public static String safeRedirect(String path) {
         if (path == null || path.length() > 2048 || path.contains("\\") || path.contains("%")
                 || path.chars().anyMatch(Character::isISOControl)) return "/";
-        return path.matches("/(?:projects/[^/?#]+(?:/(?:settings|print-jobs(?:/[^/?#]+)?))?|invitations/[A-Za-z0-9_-]{43})(?:[?#].*)?") ? path : "/";
+        return path.matches("/(?:projects/[^/?#]+(?:/(?:settings|print-jobs(?:/[^/?#]+)?))?|invitations/[A-Za-z0-9_-]{43}|me/playground(?:/[0-9a-fA-F-]{36})?)(?:[?#].*)?") ? path : "/";
     }
 
     private synchronized void checkRateLimit(String email, String clientIp) {
@@ -89,8 +91,8 @@ public class AuthLinkService {
                 : new IpRequests(ip.count() + 1, ip.resetAt()));
     }
 
-    private AuthRequestException limited(Instant now, Instant retryAt) {
-        return new AuthRequestException(429, "rate_limited", "Please wait before requesting another sign-in email.",
+    private ApiRequestException limited(Instant now, Instant retryAt) {
+        return new ApiRequestException(429, "rate_limited", "Please wait before requesting another sign-in email.",
                 Math.max(1, retryAt.getEpochSecond() - now.getEpochSecond() + 1));
     }
 

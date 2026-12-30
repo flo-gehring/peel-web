@@ -2,9 +2,10 @@
 import HelpLink from '@/components/HelpLink.vue'
 import { t } from '@/i18n'
 import { computed, ref, watch } from 'vue'
-import { Eye, Play, Save, Settings, PanelBottom } from '@lucide/vue'
+import { Eye, Play, Save, Settings, PanelBottom, ListChecks } from '@lucide/vue'
 import { api } from '@/adapter/client'
-import { apiErrorMessage } from '@/adapter/apiError'
+import { scriptBodySerializer } from '@/adapter/scriptJson'
+import { useScriptExecution } from '@/composables/useScriptExecution'
 import { renderConfigurationSchema } from '@/adapter/renderConfigurationSchema'
 import { useProjectFileStore, type FileContent } from '@/stores/projectFiles'
 import { useEditorDraftStore } from '@/stores/editorDrafts'
@@ -21,18 +22,21 @@ const props = withDefaults(
     panelId?: string
     initialContent?: string
     settingsOpen?: boolean
+    bindingsOpen?: boolean
     previewing?: boolean
     actionError?: string | null
   }>(),
   { initialContent: '', panelId: '', actionError: null },
 )
-const emit = defineEmits<{ settings: []; preview: [] }>()
+const emit = defineEmits<{ settings: []; bindings: []; preview: [] }>()
 const files = useProjectFileStore()
 const drafts = useEditorDraftStore()
 const documents = useDocumentDraftStore()
 const projects = useProjectStore()
 const bindings = useRunBindingsStore()
 const output = useRunOutputStore()
+const execution = useScriptExecution(bindings, output)
+const { retryBlocked } = execution
 const selection = useWorkspaceSelectionStore()
 const saving = ref(false)
 const saveError = ref<string | null>(null)
@@ -100,38 +104,30 @@ async function execute(): Promise<void> {
   const id = props.documentId
   const projectId = projects.activeProject?.projectIdApi?.id
   const script = drafts.getDraft(id) ?? props.initialContent
-  const parsedBindings = bindings.parseBindings()
   const name = files.metadata(id).name || t('script')
+  const expectedBindings = files.expectedBindings(id).map((binding) => ({ ...binding }))
   selection.requestOutput()
-  if (!parsedBindings || !projectId || !script) {
-    output.startRun({ panelId: props.panelId, name, script, bindings: parsedBindings ?? {} })
-    output.setRunError(
-      bindings.parseError ||
-        (!projectId ? t('openAnActiveProject') : t('noScriptContentAvailableToRun')),
-    )
-    return
-  }
-  const requestId = output.startRun({
-    expectedNames: files.expectedBindings(id).map((binding) => binding.name ?? ''),
-    panelId: props.panelId,
-    name,
-    script,
-    bindings: parsedBindings,
-  })
-  try {
-    const { data, error } = await api.PUT('/api/scripts/run', {
-      body: {
-        projectId: { id: projectId },
-        script,
-        expectedBindings: files.expectedBindings(id),
-        bindings: parsedBindings,
-      },
-    })
-    if (error) output.setRunError(apiErrorMessage(error, t('runRequestFailed')), requestId)
-    else output.setRunSuccess({ trace: data?.trace, result: data?.result }, requestId)
-  } catch (error) {
-    output.setRunError(error instanceof Error ? error.message : t('unexpectedRunError'), requestId)
-  }
+  await execution.execute(
+    {
+      expectedNames: expectedBindings.map((binding) => binding.name ?? ''),
+      panelId: props.panelId,
+      name,
+      script,
+    },
+    (parsedBindings, signal) =>
+      api.PUT('/api/scripts/run', {
+        body: {
+          projectId: { id: projectId! },
+          script,
+          expectedBindings,
+          bindings: parsedBindings,
+        },
+        signal,
+        bodySerializer: scriptBodySerializer,
+        parseAs: 'text',
+      }),
+    projectId ? undefined : t('openAnActiveProject'),
+  )
 }
 
 function shortcut(event: KeyboardEvent): void {
@@ -171,6 +167,17 @@ watch(
         <slot name="views" />
         <slot name="configuration" />
         <button
+          v-if="documentKind === 'peel'"
+          class="icon-button"
+          :title="t('expectedBindings')"
+          :aria-label="t('expectedBindings')"
+          :aria-expanded="bindingsOpen"
+          :aria-controls="`script-bindings-${documentId}`"
+          @click="emit('bindings')"
+        >
+          <ListChecks :size="16" aria-hidden="true" />
+        </button>
+        <button
           class="icon-button"
           :title="t('showOutput')"
           :aria-label="t('showOutput')"
@@ -203,7 +210,8 @@ watch(
           :aria-label="documentKind === 'document' ? t('renderPreview') : t('runScript')"
           class="primary-action"
           :disabled="
-            projects.isReadOnly || (documentKind === 'document' ? previewing : output.isRunning)
+            projects.isReadOnly ||
+            (documentKind === 'document' ? previewing : output.isRunning || retryBlocked)
           "
           @click="execute"
         >

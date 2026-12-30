@@ -9,7 +9,7 @@ export type ProjectFile = components['schemas']['ProjectFile']
 export type FileContent = components['schemas']['FileContent']
 export type FileSummary = components['schemas']['FileSummary']
 export type FileState = { name: string; description: string; content: FileContent }
-export type ExpectedBinding = components['schemas']['ExpectedBinding']
+import type { ExpectedBinding } from '@/types/script'
 
 export function fileError(error: unknown): Error {
   let message = apiErrorMessage(error)

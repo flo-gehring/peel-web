@@ -6,7 +6,6 @@ import de.flogehring.peel.core.eval.ExecutionLimits;
 import de.flogehring.peel.core.lang.BlockCatalog;
 import de.flogehring.peel.run.exceptions.ExecutionLimitException;
 import de.flogehring.peel.run.exceptions.PeelException;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -14,12 +13,10 @@ import java.time.Duration;
 import java.util.Map;
 
 public final class PeelScriptWorker {
-    static final JsonMapper JSON = JsonMapper.builder().build();
-    static final int MEMORY_LIMIT_EXIT = 2;
 
     private PeelScriptWorker() {}
 
-    record Input(String script, Map<String, Object> bindings, Limits limits) {}
+    record Input(String script, Map<String, Object> bindings, Limits limits, long outputLimit) {}
 
     record Limits(long timeoutMs, long maxSteps, int maxDepth, long maxTraceUnits, int maxValueSize) {
         ExecutionLimits toExecutionLimits() {
@@ -31,7 +28,7 @@ public final class PeelScriptWorker {
 
     public static void main(String[] args) throws IOException {
         try {
-            var input = JSON.readValue(Path.of(args[0]).toFile(), Input.class);
+            var input = ChildComputeProcess.JSON.readValue(Path.of(args[0]).toFile(), Input.class);
             Output output;
             try {
                 var program = PeelExecutionService.parseScript(input.script());
@@ -51,13 +48,15 @@ public final class PeelScriptWorker {
             } catch (PeelException exception) {
                 output = new Output(null, "peel_error", exception.getMessage(),
                         Map.of("category", exception.getClass().getSimpleName()));
+            } catch (BindingInputException exception) {
+                output = new Output(null, exception.code(), exception.getMessage(), exception.details());
             } catch (IllegalArgumentException exception) {
                 output = new Output(null, "bad_request", exception.getMessage(), Map.of());
             }
-            JSON.writeValue(Path.of(args[1]).toFile(), output);
-        } catch (OutOfMemoryError | StackOverflowError exception) {
+            ChildComputeProcess.writeBounded(Path.of(args[1]), output, input.outputLimit());
+        } catch (OutOfMemoryError | StackOverflowError | ChildComputeProcess.OutputLimitException exception) {
             // Leave no computation or partial trace alive after a resource failure.
-            Runtime.getRuntime().halt(MEMORY_LIMIT_EXIT);
+            Runtime.getRuntime().halt(ChildComputeProcess.RESOURCE_LIMIT_EXIT);
         }
     }
 }

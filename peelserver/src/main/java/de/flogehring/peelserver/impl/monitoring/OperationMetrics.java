@@ -44,6 +44,8 @@ public class OperationMetrics {
         WORKER_BUSY("busy", false),
         WORKER_UNAVAILABLE("failed", true),
         WORKER_TIMEOUT("failed", true),
+        RATE_LIMITED("busy", false),
+        RESOURCE_LIMIT("invalid", false),
         RENDER_FAILED("failed", false),
         STORAGE_READ_FAILED("failed", true),
         STORAGE_WRITE_FAILED("failed", true),
@@ -111,6 +113,9 @@ public class OperationMetrics {
         for (String outcome : List.of("success", "invalid", "busy", "failed")) {
             timer("peel.operation.duration", "script_run", outcome);
             timer("peel.operation.duration", "pdf_preview", outcome);
+            for (String operation : List.of("public_playground_run", "public_playground_analysis",
+                    "personal_playground_run", "personal_playground_analysis", "personal_script_save"))
+                timer("peel.operation.duration", operation, outcome);
             timer("peel.print.duration", "print_job", outcome);
             meters.counter("peel.print.finished", "outcome", outcome);
         }
@@ -153,7 +158,15 @@ public class OperationMetrics {
         if (exception instanceof BindingInputException binding && "script_timeout".equals(binding.code())) {
             return Failure.SCRIPT_TIMEOUT;
         }
+        if (exception instanceof BindingInputException binding && (binding.code().endsWith("_resource_limit")
+                || binding.code().equals("analysis_timeout"))) return Failure.RESOURCE_LIMIT;
+        if (exception instanceof de.flogehring.peelserver.api.error.ApiRequestException request) {
+            if (request.status() == 429) return Failure.RATE_LIMITED;
+            if (request.status() == 413) return Failure.RESOURCE_LIMIT;
+            if (request.status() >= 400 && request.status() < 500) return Failure.INVALID_INPUT;
+        }
         if (exception instanceof IllegalArgumentException || exception instanceof PeelException
+                || exception instanceof de.flogehring.peelserver.impl.files.FileConflictException
                 || exception instanceof ResourceNotFoundException
                 || exception instanceof ResponseStatusException status && status.getStatusCode().is4xxClientError()) {
             return Failure.INVALID_INPUT;

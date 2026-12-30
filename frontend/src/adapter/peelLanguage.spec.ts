@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { visibleSymbols, registerPeelLanguage } from './peelLanguage'
+import { visibleSymbols, registerPeelLanguage, bindPeelModel } from './peelLanguage'
 import type * as Monaco from 'monaco-editor'
 import type { components } from '@/types/api'
 
@@ -46,5 +46,89 @@ describe('PEEL language registration', () => {
     registerPeelLanguage(monaco as unknown as typeof Monaco)
     expect(monaco.languages.register).toHaveBeenCalledTimes(1)
     expect(monaco.languages.registerCompletionItemProvider).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('analysis retry lifecycle', () => {
+  function modelHarness() {
+    let change = () => {}
+    let source = 'first;'
+    const model = {
+      uri: { toString: () => 'peel://retry-test' },
+      getValue: () => source,
+      isDisposed: () => false,
+      onDidChangeContent: (callback: () => void) => {
+        change = callback
+        return { dispose: vi.fn() }
+      },
+    } as unknown as Monaco.editor.ITextModel
+    const monaco = { editor: { setModelMarkers: vi.fn() } } as unknown as typeof Monaco
+    return {
+      monaco,
+      model,
+      edit: (text: string) => {
+        source = text
+        change()
+      },
+    }
+  }
+
+  it('retries 503 without another keystroke, then stops at three retries', async () => {
+    vi.useFakeTimers()
+    const { monaco, model } = modelHarness()
+    const availability = vi.fn()
+    const transport = vi.fn().mockResolvedValue({ response: new Response(null, { status: 503 }) })
+    const binding = bindPeelModel(
+      monaco,
+      model,
+      () => ({ expectedBindings: [] }),
+      availability,
+      transport,
+    )
+    try {
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(transport).toHaveBeenCalledTimes(4)
+      expect(availability).toHaveBeenLastCalledWith(false)
+    } finally {
+      binding.dispose()
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not let a stale 429 postpone the latest source or retry after disposal', async () => {
+    vi.useFakeTimers()
+    const { monaco, model, edit } = modelHarness()
+    let settle!: (result: unknown) => void
+    const transport = vi
+      .fn()
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          settle = resolve
+        }),
+      )
+      .mockResolvedValue({ data: { symbols: [], diagnostics: [] } })
+    const availability = vi.fn()
+    const binding = bindPeelModel(
+      monaco,
+      model,
+      () => ({ expectedBindings: [] }),
+      availability,
+      transport,
+    )
+    try {
+      await vi.advanceTimersByTimeAsync(300)
+      edit('second;')
+      settle({ response: new Response(null, { status: 429, headers: { 'Retry-After': '60' } }) })
+      await vi.advanceTimersByTimeAsync(300)
+      expect(transport).toHaveBeenCalledTimes(2)
+      expect(transport.mock.calls[1]?.[1]).toBe('second;')
+      expect(availability).toHaveBeenLastCalledWith(true)
+      binding.dispose()
+      await vi.advanceTimersByTimeAsync(60000)
+      expect(transport).toHaveBeenCalledTimes(2)
+    } finally {
+      binding.dispose()
+      vi.useRealTimers()
+    }
   })
 })

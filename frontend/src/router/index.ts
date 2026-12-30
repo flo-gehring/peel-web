@@ -22,6 +22,17 @@ const router = createRouter({
       component: LoginView,
     },
     {
+      path: '/playground',
+      name: 'public-playground',
+      component: () => import('../views/PublicPlaygroundView.vue'),
+    },
+    {
+      path: '/me/playground/:scriptId?',
+      name: 'personal-playground',
+      component: () => import('../views/PersonalPlaygroundView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
       path: '/integrations',
       name: 'integrations',
       component: () => import('../views/ApiIntegrationsView.vue'),

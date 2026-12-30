@@ -44,7 +44,7 @@ describe('shared file toolbar', () => {
     setActivePinia(createPinia())
     useProjectStore().activeProject = { projectIdApi: { id: 'project' }, state: 'ACTIVE' }
     mockApi.PUT.mockResolvedValue({
-      data: { trace: { step: 1 }, result: { value: 1 } },
+      data: JSON.stringify({ trace: { step: 1 }, result: { value: 1 } }),
       error: undefined,
     })
   })
@@ -61,6 +61,9 @@ describe('shared file toolbar', () => {
     await flushPromises()
 
     expect(mockApi.PUT).toHaveBeenCalledWith('/api/scripts/run', {
+      bodySerializer: expect.any(Function),
+      signal: expect.any(AbortSignal),
+      parseAs: 'text',
       body: {
         projectId: { id: 'project' },
         script: 'unsaved script',
@@ -88,6 +91,16 @@ describe('shared file toolbar', () => {
     const { wrapper } = mountActions('renderConfig')
 
     expect(wrapper.find('[title="Run script"]').exists()).toBe(false)
+    expect(wrapper.find('[title="Expected bindings"]').exists()).toBe(false)
+  })
+
+  it('emits a dedicated action for expected bindings independently of the gear', async () => {
+    const { wrapper } = mountActions()
+    await wrapper.get('[title="Expected bindings"]').trigger('click')
+    expect(wrapper.emitted('bindings')).toHaveLength(1)
+    expect(wrapper.emitted('settings')).toBeUndefined()
+    await wrapper.get('[title="File settings"]').trigger('click')
+    expect(wrapper.emitted('settings')).toHaveLength(1)
   })
 
   it('saves using the acknowledged version and preserves metadata', async () => {

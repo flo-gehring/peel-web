@@ -1,19 +1,26 @@
 import { t } from '@/i18n'
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
+import { parseScriptJson, stringifyScriptJson } from '@/adapter/scriptJson'
+import { isLosslessNumber } from 'lossless-json'
 
 type BindingsMap = Record<string, unknown>
 
-export const useRunBindingsStore = defineStore('runBindings', () => {
+export function createRunBindingsState() {
   const rawJson = ref('{}')
   const parseError = ref<string | null>(null)
   const lastValidBindings = ref<BindingsMap>({})
 
   function parseBindings(): BindingsMap | null {
     try {
-      const parsed = JSON.parse(rawJson.value) as unknown
+      const parsed = parseScriptJson(rawJson.value)
 
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      if (
+        !parsed ||
+        typeof parsed !== 'object' ||
+        Array.isArray(parsed) ||
+        isLosslessNumber(parsed)
+      ) {
         parseError.value = t('bindingsJsonMustBeAnObjectAtTheTop')
         return null
       }
@@ -40,9 +47,8 @@ export const useRunBindingsStore = defineStore('runBindings', () => {
     const missing = names.filter((name) => name.trim() && !Object.hasOwn(bindings, name))
     if (!missing.length) return
     setRawJson(
-      JSON.stringify(
+      stringifyScriptJson(
         { ...bindings, ...Object.fromEntries(missing.map((name) => [name, 0])) },
-        null,
         2,
       ),
     )
@@ -56,4 +62,6 @@ export const useRunBindingsStore = defineStore('runBindings', () => {
     parseBindings,
     fillExpectedBindings,
   }
-})
+}
+
+export const useRunBindingsStore = defineStore('runBindings', createRunBindingsState)
