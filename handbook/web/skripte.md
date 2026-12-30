@@ -2,7 +2,7 @@
 
 ## Testdaten und Bindings {#eingaben}
 
-Lege unter **Skripte** mit **+** ein Skript an. Öffne am Editor das Zahnrad. Ergänze unter **Erwartete Eingaben** für jeden benötigten Wert einen eindeutigen [PEEL-Namen](../core/syntax) und möglichst eine Beschreibung mit Einheit.
+Lege unter **Skripte** mit **+** ein Skript an. Öffne in der Werkzeugleiste unter dem Skript-Tab **Erwartete Eingaben**. Ergänze im Seitenbereich mit **+** für jeden benötigten Wert einen eindeutigen [PEEL-Namen](../core/syntax) und möglichst eine Beschreibung mit Einheit. Speichere die Eingaben zusammen mit dem Skript. Das Zahnrad dient nur zum Bearbeiten der Dateimetadaten.
 
 Beispiel für einen Preis in Euro je Stück mit zwei Eingaben `preis` und `menge`:
 

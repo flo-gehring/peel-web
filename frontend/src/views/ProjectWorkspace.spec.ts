@@ -98,6 +98,21 @@ describe('Dockview workspace integration', () => {
     const selection = useWorkspaceSelectionStore(pinia)
     const files = useProjectFileStore(pinia)
     const bindings = useRunBindingsStore(pinia)
+    await wrapper.get('[title="File settings"]').trigger('click')
+    expect(wrapper.find('.file-settings input').exists()).toBe(true)
+    expect(wrapper.find('.script-bindings').exists()).toBe(false)
+    await wrapper.get('[title="Expected bindings"]').trigger('click')
+    const expectedPanel = wrapper.get('aside[aria-label="Expected bindings"]')
+    expect(expectedPanel.find('#file-name-script-1').exists()).toBe(false)
+    await expectedPanel.get('[title="Add input"]').trigger('click')
+    await expectedPanel.get('input').setValue('draftInput')
+    expect(files.expectedBindings('script-1')[0]?.name).toBe('draftInput')
+    expect(files.metadataDirty('script-1')).toBe(true)
+    await expectedPanel.get('[title="Close expected bindings"]').trigger('click')
+    await wrapper.get('[title="Expected bindings"]').trigger('click')
+    expect(wrapper.get<HTMLInputElement>('.script-bindings input').element.value).toBe('draftInput')
+    expect(dock.getPanel('bindings-json')).toBeDefined()
+    await wrapper.get('[title="Close expected bindings"]').trigger('click')
     files.setExpectedBindings('script-1', [
       { name: 'a', description: '' },
       { name: 'b', description: '' },
