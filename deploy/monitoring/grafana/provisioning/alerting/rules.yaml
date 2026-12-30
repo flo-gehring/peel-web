@@ -44,8 +44,8 @@ groups:
         title: Peel MongoDB unavailable
         condition: B
         for: 5m
-        noDataState: Normal
-        execErrState: Normal
+        noDataState: OK
+        execErrState: OK
         notification_settings: *notify
         annotations:
           summary: The backend is reachable but its MongoDB readiness check is failing or stale.
@@ -62,8 +62,8 @@ groups:
         title: Peel repeated infrastructure errors
         condition: B
         for: 0s
-        noDataState: Normal
-        execErrState: Normal
+        noDataState: OK
+        execErrState: OK
         notification_settings: *notify
         annotations:
           summary: Peel recorded at least three infrastructure failures of the same kind in ten minutes. Check the dashboard and backend logs for the cause.
