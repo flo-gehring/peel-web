@@ -6,7 +6,7 @@ Run these commands from the repository root. Docker Compose 2.24.4 or newer is n
 
 ## Build the images
 
-Follow the [release build instructions](../docs/RELEASE_ABLAUF.md#2-images-auf-einem-build-rechner-bauen-und-veröffentlichen) to build the handbook, frontend and backend. For a local rehearsal, stop after producing `frontend/dist` and a single `peelserver-*.jar` in `peelserver/build/libs`. The local override builds the Docker images from those outputs. The [backend README](../peelserver/README.md#production) also describes building with an adjacent Core checkout.
+The [release workflow](../docs/RELEASE_ABLAUF.md#2-github-release-veröffentlichen) builds the handbook, frontend and backend and publishes the versioned deployment archive. For a local rehearsal, run `npm ci && npm run build` in the handbook directory first, then in the frontend directory, and build a single `peelserver-*.jar` into `peelserver/build/libs`. The local override builds the Docker images from those outputs. The [backend README](../peelserver/README.md#production) describes building with an adjacent Core checkout.
 
 ## Local rehearsal
 
@@ -23,6 +23,8 @@ SPRING_MAIL_USERNAME=local
 SPRING_MAIL_PASSWORD=local
 ```
 
+Set `PEEL_GATE_USER` and `PEEL_GATE_PASSWORD_HASH` with a separate local test password as described under [Browser access](#browser-access).
+
 The local override builds the two application images and binds Caddy and Mailpit to loopback. The backend runs with the `prod` and `compose-local` profiles. The local profile permits plain SMTP to Mailpit when the public origin is HTTPS on `localhost`. Session cookies use the production security settings.
 
 ```sh
@@ -34,23 +36,39 @@ For HTTPS verification, create the `.deploy-local` directory and copy Caddy's lo
 
 ```sh
 docker compose --env-file .env.local -p peel-web-local -f compose.prod.yaml -f compose.local.yaml cp caddy:/data/caddy/pki/authorities/local/root.crt ./.deploy-local/caddy-root.crt
-curl --cacert ./.deploy-local/caddy-root.crt https://localhost/api/auth/csrf
+curl --cacert ./.deploy-local/caddy-root.crt -sS -D - -o /dev/null https://localhost/api/auth/csrf
+curl --cacert ./.deploy-local/caddy-root.crt --user '<Caddy username>' --fail -sS -o /dev/null https://localhost/api/auth/csrf
 ```
 
-On Windows use `curl.exe`. Open `https://localhost/login`, request a link for the test address and open it from `http://localhost:8025`. Use the same Compose flags with `down` to stop the local stack and retain its volumes. The local stack uses the same host ports and app subnet as production, so run it separately from the production stack.
+The first request should return `401` with a Basic challenge and no `Set-Cookie`. The second prompts for the Caddy password and should succeed. On Windows use `curl.exe` and replace `/dev/null` with `NUL`. Open `https://localhost/login`, enter the Caddy credentials, request a link for the test address and open it from `http://localhost:8025`. Use the same Compose flags with `down` to stop the local stack and retain its volumes. The local stack uses the same host ports and app subnet as production, so run it separately from the production stack.
+
+## Browser access
+
+Choose a dedicated Caddy username and password. Generate the bcrypt hash interactively with `caddy hash-password`. If Caddy is available only through Docker, use `docker run --rm -it caddy:2.11-alpine caddy hash-password`. Set `PEEL_GATE_USER` to the username and put the hash in `PEEL_GATE_PASSWORD_HASH` in single quotes in `.env.local` or `.env.prod` so Compose preserves the dollar signs. The password itself belongs in your password manager.
+
+Caddy challenges browser requests over HTTPS before serving the app or forwarding its session API. Peel then handles email-link sign-in and the session cookie. Peel logout ends that session. The browser may continue to reuse the Caddy credentials.
+
+Token clients keep the same base URL and send their existing Bearer token. Caddy forwards Bearer requests on the method and path pairs configured for token access. Peel verifies the token and its project permissions. When adding a token endpoint, update the Caddy allowlist alongside `ApiTokenSecurityConfig`. [Caddy Basic Auth](https://caddyserver.com/docs/caddyfile/directives/basic_auth)
 
 ## VPS
 
+The recommended production path is the [release archive runbook](../docs/RELEASE_ABLAUF.md#3-vps-vorbereiten-und-aktualisieren). Install `deploy.sh` once and keep `.env.prod` next to it. The script downloads the chosen release archive, applies its immutable image references, and starts the application and monitoring with the existing Compose project. No source checkout is required on the VPS.
+
+For manual deployment without monitoring, the original Compose procedure remains available:
+
 1. Point the public DNS hostname at the server. This Compose file binds Caddy to IPv4 by default. Publish an AAAA record only after configuring and verifying IPv6 ingress. Allow inbound TCP 80 and 443 for Caddy.
-2. Copy `deploy/env.example` to `.env.prod`. Set the hostname without a scheme, verified mail sender, external SMTP credentials for STARTTLS, independent random passwords, and the two application image references from the registry (prefer digests).
+2. Copy `deploy/env.example` to `.env.prod`. Set the hostname without a scheme, verified mail sender, external SMTP credentials for STARTTLS, independent random passwords, the [Caddy username and hash](#browser-access), and the two application image references from the registry (prefer digests).
 3. Restrict `.env.prod` to the deployment operator (`chmod 600 .env.prod`). Compose passes these credentials to the relevant containers through their environment. Keep Docker access restricted and use `config --quiet` when validating so values are omitted from the output.
 4. Pull and start the production stack with the production file alone.
 
    ```sh
    docker compose --env-file .env.prod -f compose.prod.yaml config --quiet
    docker compose --env-file .env.prod -f compose.prod.yaml pull
+   docker compose --env-file .env.prod -f compose.prod.yaml run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile
    docker compose --env-file .env.prod -f compose.prod.yaml up -d --wait
    ```
+
+To activate the browser gate on an existing VPS or rotate its password, use the existing Compose project and overlay selection. Back up the current deployment configuration, set the new values in `.env.prod`, and validate the Compose and Caddy files with the commands above. Recreate only Caddy with `up -d --no-deps --force-recreate --wait caddy`. Use the [release checks](../docs/RELEASE_ABLAUF.md#4-neue-version-prüfen) after the brief interruption. To roll back, restore the saved Caddyfile, Compose file and environment, then recreate Caddy again.
 
 MongoDB, SeaweedFS and the backend have no host ports. Caddy serves the Vue app and forwards `/api` to the backend, which trusts forwarded client IPs only from Caddy's fixed address. If you change the app subnet, update the Caddy address and the backend's proxy regex together.
 
@@ -64,9 +82,19 @@ Keep encrypted, off-host backups of MongoDB and the SeaweedFS data and metadata 
 
 Plan one consistent recovery point for both stores. For a simple backup, pause writes and let running print jobs finish before capturing both stores. Use a storage-supported consistent backup method for each store. Restore into an isolated deployment and verify sign-in, project membership, saved files and downloads of both CSV and PDF data. Record backup frequency and the time and data loss observed during the restore rehearsal. The [beta checklist](../docs/RELEASE_TASKS.md#checks-before-public-launch) tracks completion.
 
+For the first beta backup rehearsal, choose an encrypted backup destination outside the VPS, configure retention and schedule a backup job with a consistent MongoDB/SeaweedFS recovery point. Save the selected release directory (including `release.info` and `release.env`) and encrypted `.env.prod` alongside the data. Keep credentials and recovery keys separately accessible. The backup must report failure independently of the application SMTP service. Test the restore on an isolated host, using the same Compose project name and release, and record the time to recovery. Never mount restored volumes into the live deployment as part of a rehearsal. The backup destination, schedule, and actual restore require operator setup on the VPS and are not performed by `deploy.sh`.
+
+### Proposed backup architecture
+
+BorgBackup with a Hetzner Storage Box provides an off-host encrypted repository with deduplication and retention. Use a dedicated Storage Box account or sub-account with SSH access and the Borg service enabled (SSH port 23), a separate SSH key, and Borg repository encryption. Keep the encryption recovery key/passphrase outside the VPS and Storage Box. See [Hetzner's BorgBackup instructions](https://docs.hetzner.com/robot/storage-box/backup-with-borgbackup/).
+
+For a small beta, start with a nightly maintenance window and a cold backup. First block incoming requests and allow running print jobs to finish. Stop all application writers, then stop MongoDB and SeaweedFS cleanly. Capture both named data volumes within this same quiescent window, preserving file ownership and permissions, by using supported volume backup or snapshot procedures. Restart the stores and the application even if the backup capture fails, and check readiness. Borg can upload the captured data and deployment configuration after service recovery. Store the local capture temporarily on protected storage and remove it only after confirming the archive is readable at the off-host destination. A first retention proposal is seven daily, four weekly and six monthly recovery points. Verify that the schedule and retention satisfy the operator's recovery objectives and available storage.
+
+Restore a selected archive into fresh volumes on an isolated test host. Restore the matching configuration and image digests, start the services, then verify the database, project access, stored CSV/PDF files and new print jobs. Record the observed downtime and possible data loss. Confirm that the restore works with the separately stored encryption key and that a missed or failed backup is observable without relying on the production VPS's Grafana. This is a proposed operating procedure. It does not configure Borg, credentials or a backup timer.
+
 ## Monitoring
 
-Use the optional `compose.monitoring.yaml` overlay to run private Grafana and Prometheus. Set the alert recipient and initial Grafana password in the same `.env.prod` used for Peel. See the [VPS configuration reference](MONITORING_CONFIGURATION.md) for all files and variables, the SSH tunnel, test delivery and log lookup.
+The release script always includes `compose.monitoring.yaml` to run private Grafana and Prometheus. Set the alert recipient and initial Grafana password in the same `.env.prod` used for Peel. Manual Compose deployments can omit the overlay. See the [VPS configuration reference](MONITORING_CONFIGURATION.md) for all files and variables, the SSH tunnel, test delivery and log lookup.
 
 ## Execution worker
 

@@ -27,7 +27,12 @@ services:
       - --storage.tsdb.retention.time=14d
       - --storage.tsdb.retention.size=512MB
     volumes:
-      - ./deploy/monitoring/prometheus.yaml:/etc/prometheus/prometheus.yml:ro
+      - type: bind
+        source: ./deploy/monitoring/prometheus.yaml
+        target: /etc/prometheus/prometheus.yml
+        read_only: true
+        bind:
+          create_host_path: false
       - prometheus-data:/prometheus
     networks: [monitoring]
 
@@ -50,8 +55,18 @@ services:
     ports:
       - '127.0.0.1:3000:3000'
     volumes:
-      - ./deploy/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./deploy/monitoring/grafana/dashboards:/etc/grafana/dashboards:ro
+      - type: bind
+        source: ./deploy/monitoring/grafana/provisioning
+        target: /etc/grafana/provisioning
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./deploy/monitoring/grafana/dashboards
+        target: /etc/grafana/dashboards
+        read_only: true
+        bind:
+          create_host_path: false
       - grafana-data:/var/lib/grafana
     depends_on: [prometheus]
     networks: [monitoring, monitoring-egress]

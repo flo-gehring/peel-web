@@ -14,11 +14,18 @@ services:
     image: ${PEEL_CADDY_IMAGE:?Set the Caddy frontend image}
     environment:
       PEEL_HOST: ${PEEL_HOST:?Set the public hostname}
+      PEEL_GATE_USER: ${PEEL_GATE_USER:?Set the Caddy username}
+      PEEL_GATE_PASSWORD_HASH: ${PEEL_GATE_PASSWORD_HASH:?Set the Caddy password hash}
     ports:
       - '${PEEL_BIND_ADDRESS:-0.0.0.0}:80:80'
       - '${PEEL_BIND_ADDRESS:-0.0.0.0}:443:443'
     volumes:
-      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - type: bind
+        source: ./deploy/Caddyfile
+        target: /etc/caddy/Caddyfile
+        read_only: true
+        bind:
+          create_host_path: false
       - caddy-data:/data
       - caddy-config:/config
     depends_on:
@@ -96,7 +103,12 @@ services:
       PEEL_MONGO_APP_PASSWORD: ${PEEL_MONGO_APP_PASSWORD:?Set the MongoDB app password}
     volumes:
       - mongodb-data:/data/db
-      - ./deploy/mongo-init.js:/docker-entrypoint-initdb.d/peel.js:ro
+      - type: bind
+        source: ./deploy/mongo-init.js
+        target: /docker-entrypoint-initdb.d/peel.js
+        read_only: true
+        bind:
+          create_host_path: false
     healthcheck:
       # The temporary init server only listens on loopback.
       test: [CMD, mongosh, --host, mongodb, --quiet, --eval, 'quit(db.adminCommand({ ping: 1 }).ok ? 0 : 1)']
