@@ -1,12 +1,13 @@
 # VPS-Konfiguration für Peel und Monitoring
 
-Die `.env.prod` im Stammverzeichnis des Deployments ist die zentrale Datei für Werte dieses VPS. Dort stehen auch die Alarm-E-Mail-Adresse und die Zugangsdaten. Die Compose-Dateien, Dashboard-Definitionen und Alarmregeln kommen aus dem Repository. Für eine andere Empfängeradresse ist keine eigene Grafana-YAML unter `/etc` nötig.
+Die `.env.prod` im Stammverzeichnis des Deployments ist die zentrale Datei für Werte dieses VPS. Dort stehen auch die Alarm-E-Mail-Adresse und die Zugangsdaten. Die Compose-Dateien, Dashboard-Definitionen und Alarmregeln kommen aus dem versionierten Release-Archiv. Für eine andere Empfängeradresse ist keine eigene Grafana-YAML unter `/etc` nötig. Mit `deploy.sh` ist Monitoring standardmäßig aktiv.
 
 ## Dateien und Daten auf dem VPS
 
 | Pfad | Herkunft | Inhalt |
 | --- | --- | --- |
-| `.env.prod` | Nur auf dem VPS, Vorlage `deploy/env.example` | Hostname, Image-Referenzen, Datenbank-, Storage- und SMTP-Zugangsdaten, Alarmempfänger und initiales Grafana-Passwort. Zugriff auf den Deployment-Benutzer beschränken (`chmod 600 .env.prod`). |
+| `.env.prod` | Nur auf dem VPS, Vorlage `deploy/env.example` | Hostname, Datenbank-, Storage- und SMTP-Zugangsdaten, Alarmempfänger und initiales Grafana-Passwort. Zugriff auf den Deployment-Benutzer beschränken (`chmod 600 .env.prod`). |
+| `releases/<Tag>/release.env` | Release-Archiv | Unveränderliche Image-Referenzen für Caddy, Backend und Worker. |
 | `compose.prod.yaml` | Repository | Peel-Produktionsstack mit Caddy, Backend, Worker, MongoDB und SeaweedFS. |
 | `compose.monitoring.yaml` | Repository | Optionale Ergänzung für Prometheus und Grafana. Aktiviert den Metrikexport im Backend. |
 | `deploy/Caddyfile`, `deploy/mongo-init.js` | Repository | Konfiguration des öffentlichen Zugangs und Initialisierung von MongoDB. |
@@ -21,27 +22,31 @@ Compose verwaltet die Daten in benannten Docker-Volumes. Dazu gehören die Anwen
 | Variable | Verwendung |
 | --- | --- |
 | `PEEL_HOST` | Öffentlicher DNS-Hostname ohne `https://`. |
-| `PEEL_CADDY_IMAGE`, `PEEL_BACKEND_IMAGE` | Referenzen für die ausgelieferten Images. Backend und Worker nutzen dasselbe Image. |
+| `PEEL_GATE_USER`, `PEEL_GATE_PASSWORD_HASH` | Caddy-Benutzername und bcrypt-Hash für den Browserzugang. [Browserzugang einrichten](README.md#browser-access) |
+| `PEEL_CADDY_IMAGE`, `PEEL_BACKEND_IMAGE` | Beim manuellen Deployment Referenzen für die ausgelieferten Images. `deploy.sh` übernimmt diese Werte aus `release.env`. Backend und Worker nutzen dasselbe Image. |
 | `PEEL_MONGO_ADMIN_PASSWORD`, `PEEL_MONGO_APP_PASSWORD`, `PEEL_OBJECT_PASSWORD` | Drei getrennte, zufällige Hex-Passwörter für MongoDB und den Objektspeicher. |
 | `PEEL_MAIL_FROM` | Vom Relay zugelassene Absenderadresse für Peel und Grafana. |
 | `SPRING_MAIL_HOST`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` | SMTP-Relay und Zugangsdaten für Peel und Grafana. |
-| `SPRING_MAIL_PORT` | SMTP-Port für STARTTLS. Standard ist `587`. |
+| `SPRING_MAIL_PORT` | SMTP-Port für STARTTLS. Standard ist `587`. Falls dieser Port gesperrt ist, unterstützt Brevo alternativ `2525`. |
 | `PEEL_ALERT_EMAIL` | Empfängeradresse für Grafana-Alarme. Bei aktiviertem Monitoring erforderlich. |
 | `PEEL_GRAFANA_ADMIN_PASSWORD` | Eigenes zufälliges Initialpasswort für das Grafana-Konto `admin`. Bei aktiviertem Monitoring erforderlich. Bei einem vorhandenen Grafana-Datenvolume wird das Passwort im bestehenden Grafana-Konto geändert. [Grafana-Konfiguration](https://grafana.com/docs/grafana/latest/setup-grafana/configure-grafana/#admin_password) |
 | `PEEL_BIND_ADDRESS`, `PEEL_WORKER_CPUS`, `PEEL_WORKER_RAM` | Optional für Peel. Standardwerte sind `0.0.0.0`, `1.5` und `1g`. |
 
-Der Betreiber aktiviert das Monitoring durch Auswahl der zweiten Compose-Datei. Die Ergänzung setzt `MANAGEMENT_SERVER_PORT=8081` im Backend und gibt den Prometheus-Endpunkt von Actuator für das interne Monitoring-Netz frei. Der Grafana-Port am VPS ist `127.0.0.1:3000`. Verwende die ignorierte `.env.prod` für die Werte und belasse gleichnamige Shell-Variablen ungesetzt, damit sie die Dateieinträge nicht überschreiben. [Docker-Compose-Variablen](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/)
+Bei einem manuellen Deployment aktiviert der Betreiber das Monitoring durch Auswahl der zweiten Compose-Datei. Die Ergänzung setzt `MANAGEMENT_SERVER_PORT=8081` im Backend und gibt den Prometheus-Endpunkt von Actuator für das interne Monitoring-Netz frei. Der Grafana-Port am VPS ist `127.0.0.1:3000`. Verwende die ignorierte `.env.prod` für die Werte und belasse gleichnamige Shell-Variablen ungesetzt, damit sie die Dateieinträge nicht überschreiben. [Docker-Compose-Variablen](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/)
 
 ## Start und Prüfung
 
-Aus dem Stammverzeichnis auf dem VPS ausführen. Für Produktion ohne Monitoring gelten die Befehle in der [Deployment-Anleitung](README.md#vps).
+Verwende bei einem per `deploy.sh` installierten Release die Funktion `peel_compose` aus dem [Release-Ablauf](../docs/RELEASE_ABLAUF.md#3-vps-vorbereiten-und-aktualisieren). Bei einem manuellen Deployment kannst du diese Funktion im Stammverzeichnis wie folgt definieren.
 
 ```sh
 chmod 600 .env.prod
-docker compose --env-file .env.prod -f compose.prod.yaml -f compose.monitoring.yaml config --quiet
-docker compose --env-file .env.prod -f compose.prod.yaml -f compose.monitoring.yaml pull
-docker compose --env-file .env.prod -f compose.prod.yaml -f compose.monitoring.yaml up -d --wait
-docker compose --env-file .env.prod -f compose.prod.yaml -f compose.monitoring.yaml ps
+peel_compose() {
+  sudo docker compose --env-file .env.prod -f compose.prod.yaml -f compose.monitoring.yaml "$@"
+}
+peel_compose config --quiet
+peel_compose pull
+peel_compose up -d --wait
+peel_compose ps
 ```
 
 Auf dem eigenen Rechner einen SSH-Tunnel öffnen und anschließend `http://127.0.0.1:3000` im Browser aufrufen. `<ssh-ziel>` durch denselben Zielnamen wie bei der Anmeldung am VPS ersetzen.
@@ -55,7 +60,7 @@ ssh -N -L 127.0.0.1:3000:127.0.0.1:3000 <ssh-ziel>
 3. Einen Skriptlauf, eine PDF-Vorschau und einen Print Job ausführen. Nach dem nächsten Messintervall die Ergebnisse kontrollieren. Ein Batch mit mehreren PDFs soll als ein Job-Abschluss erscheinen. Die gerenderten Batch-Zeilen zählen nicht als interaktive Vorschauen. Für Details zu einer Request-, Incident- oder Job-ID die Logs von Backend und Worker ansehen.
 
 ```sh
-docker compose --env-file .env.prod -f compose.prod.yaml -f compose.monitoring.yaml logs --since 30m backend worker
+peel_compose logs --since 30m backend worker
 ```
 
 Grafana sendet über denselben externen SMTP-Relay wie Peel. Bei einem Ausfall dieses Relays kann eine Alarmmail über den gemeinsamen Versandweg ausbleiben. Bei einem vollständigen VPS-Ausfall kann das lokale Grafana ebenfalls keine Mail versenden.
@@ -76,6 +81,6 @@ Prometheus erfasst die Metriken alle 30 Sekunden, mit bis zu 14 Tagen Aufbewahru
 `PEEL_ALERT_EMAIL` in `.env.prod` ändern, die Konfiguration erneut validieren und Grafana mit der geänderten Umgebung neu erstellen. Anschließend den Testversand wiederholen. Bei einer Änderung der gemeinsamen SMTP-Daten die vollständige Compose-Kombination erneut mit `up -d --wait` anwenden, damit Backend und Grafana die neuen Werte erhalten.
 
 ```sh
-docker compose --env-file .env.prod -f compose.prod.yaml -f compose.monitoring.yaml config --quiet
-docker compose --env-file .env.prod -f compose.prod.yaml -f compose.monitoring.yaml up -d --no-deps --force-recreate grafana
+peel_compose config --quiet
+peel_compose up -d --no-deps --force-recreate grafana
 ```
