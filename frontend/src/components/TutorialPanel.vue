@@ -9,13 +9,20 @@ import { useDocumentDraftStore } from '@/stores/documentDrafts'
 import { useDocumentPreviewStore } from '@/stores/documentPreview'
 import { useRunBindingsStore } from '@/stores/runBindings'
 import { useRunOutputStore } from '@/stores/runOutput'
+import { useAuthStore } from '@/stores/auth'
 
 const props = defineProps<{ projectId: string }>()
+const auth = useAuthStore()
 const tutorial = useTutorialStore()
 const progress = computed(() =>
-  tutorial.progress?.project === props.projectId && !tutorial.progress.finished
-    ? tutorial.progress
-    : undefined,
+  tutorial.progress?.project === props.projectId ? tutorial.progress : undefined,
+)
+watch(
+  () => auth.userId,
+  (userId) => {
+    if (userId && !tutorial.state) void tutorial.load().catch(() => undefined)
+  },
+  { immediate: true },
 )
 const files = useProjectFileStore()
 const drafts = useEditorDraftStore()
@@ -26,6 +33,9 @@ const previews = useDocumentPreviewStore()
 const wrong = ref(false)
 const loading = ref(false)
 const failed = ref(false)
+const completing = ref(false)
+const completionFailed = ref(false)
+const completedHere = ref(false)
 const kinds = ['script', 'document'] as const
 const candidates = computed(() => {
   const local = Object.values(files.loaded).filter((file) => file.projectId?.id === props.projectId)
@@ -248,6 +258,32 @@ const steps = [
 const activeIndex = computed(() => checks.value.findIndex((done) => !done))
 const step = computed(() => steps[activeIndex.value] ?? 'tutorialDone')
 const count = computed(() => checks.value.filter(Boolean).length)
+
+async function complete() {
+  if (!ready.value || step.value !== 'tutorialDone' || completing.value) return
+  completing.value = true
+  completionFailed.value = false
+  try {
+    await tutorial.complete(props.projectId)
+    completedHere.value = true
+  } catch {
+    completionFailed.value = true
+  } finally {
+    completing.value = false
+  }
+}
+
+watch(
+  [ready, step],
+  ([isReady, currentStep]) => {
+    if (isReady && currentStep === 'tutorialDone') {
+      void complete()
+    } else {
+      completionFailed.value = false
+    }
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -310,8 +346,11 @@ const count = computed(() => checks.value.filter(Boolean).length)
           <span v-if="wrong" role="status">{{ t('tutorialHint') }}</span>
         </template>
         <template v-else-if="step === 'tutorialDone'">
-          <button class="finish" @click="progress.finished = true">{{ t('tutorialFinish') }}</button>
-          <a href="/jahreszins.csv" download>{{ t('tutorialCsv') }}</a>
+          <span v-if="completing" role="status">{{ t('tutorialCompleting') }}</span>
+          <template v-if="completionFailed">
+            <span role="alert">{{ t('tutorialCompleteFailed') }}</span>
+            <button class="finish" @click="complete">{{ t('tryAgain') }}</button>
+          </template>
         </template>
         <template v-else>
           <code v-if="step === 'tutorialScript'">kapital * zinssatz / 100;</code>
@@ -326,6 +365,19 @@ const count = computed(() => checks.value.filter(Boolean).length)
         </template>
       </template>
     </template>
+  </aside>
+  <aside
+    v-else-if="
+      completedHere &&
+      tutorial.state?.status === 'COMPLETED' &&
+      tutorial.state.projectId === props.projectId
+    "
+    class="guide"
+    role="status"
+  >
+    <strong>{{ t('tutorialCongratulations') }}</strong>
+    <p>{{ t('tutorialDone') }}</p>
+    <a href="/jahreszins.csv" download>{{ t('tutorialCsv') }}</a>
   </aside>
 </template>
 
