@@ -74,7 +74,7 @@ MongoDB, SeaweedFS and the backend have no host ports. Caddy serves the Vue app 
 
 The production backend checks for authenticated SMTP, required STARTTLS and SMTP server identity verification at startup. Caddy omits request URLs and headers from its error logs. Tomcat access logging is disabled. MongoDB disables sampling of completed slow operations, whose diagnostic entries can include document and query payloads.
 
-MongoDB creates the app's `readWrite` account on first initialization of an empty volume. To rotate the app password, change it in MongoDB before recreating the backend with the new value. The health check verifies MongoDB access. Verify SMTP and object storage with a real sign-in and PDF print job.
+MongoDB creates the app's `readWrite` account `peel` in the `peel` authentication database on first initialization of an empty volume. The local and production application stacks pass the same raw `PEEL_MONGO_APP_PASSWORD` to MongoDB initialization and to the backend, which supplies the password directly to the MongoDB driver. For non-hex passwords, use a literal single-quoted value in the Compose env file (escape an embedded single quote as `\'`); do not URI-encode it. Existing volumes keep their existing account and password. When updating a release, retain the matching value without resetting the volume. The backend health check verifies MongoDB access. Verify SMTP and object storage with a real sign-in and PDF print job.
 
 ## Backups and restore
 

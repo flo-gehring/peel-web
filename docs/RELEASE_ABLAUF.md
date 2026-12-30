@@ -79,7 +79,7 @@ read -r -p 'Release-Tag: ' tag
 Öffne `/opt/peel-web/.env.prod` in einem Editor. Die [Variablenübersicht](../deploy/MONITORING_CONFIGURATION.md#werte-in-envprod) beschreibt alle Werte.
 
 - Setze `PEEL_HOST` ohne `https://`. Wähle `PEEL_GATE_USER` und erzeuge den bcrypt-Hash für den [Caddy-Zugang](../deploy/README.md#browser-access) mit `sudo docker run --rm -it caddy:2.11-alpine caddy hash-password`. Setze den Hash in `PEEL_GATE_PASSWORD_HASH` in einfache Anführungszeichen.
-- Erzeuge für `PEEL_MONGO_ADMIN_PASSWORD`, `PEEL_MONGO_APP_PASSWORD` und `PEEL_OBJECT_PASSWORD` jeweils einen eigenen Wert mit `openssl rand -hex 32`. Das Anwendungspasswort ist Bestandteil einer MongoDB-URI.
+- Erzeuge für `PEEL_MONGO_ADMIN_PASSWORD`, `PEEL_MONGO_APP_PASSWORD` und `PEEL_OBJECT_PASSWORD` jeweils einen eigenen Wert mit `openssl rand -hex 32`. Das MongoDB-Anwendungspasswort wird unverändert an die Initialisierung und an den Backend-Treiber übergeben. Bei Sonderzeichen setze den ursprünglichen Wert in der Compose-Env-Datei in einfache Anführungszeichen (keine URI-Kodierung). Behalte bei Updates das Passwort des vorhandenen Datenbankbenutzers bei.
 - Trage `PEEL_MAIL_FROM` und die `SPRING_MAIL_*`-Werte des Relays ein. Setze auch `PEEL_ALERT_EMAIL` und ein eigenes `PEEL_GRAFANA_ADMIN_PASSWORD`.
 - Lass `PEEL_CADDY_IMAGE` und `PEEL_BACKEND_IMAGE` leer. Die festen Image-Referenzen stehen in `release.env` im Archiv. Schütze `.env.prod` mit `chmod 600 .env.prod` und halte Zugangsdaten aus dem Repository heraus.
 

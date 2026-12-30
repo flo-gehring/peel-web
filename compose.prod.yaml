@@ -40,7 +40,10 @@ services:
     image: ${PEEL_BACKEND_IMAGE:?Set the backend image}
     environment:
       SPRING_PROFILES_ACTIVE: prod
-      SPRING_MONGODB_URI: mongodb://peel:${PEEL_MONGO_APP_PASSWORD:?Set the MongoDB app password}@mongodb:27017/peel
+      SPRING_MONGODB_HOST: mongodb
+      SPRING_MONGODB_PORT: '27017'
+      SPRING_MONGODB_DATABASE: peel
+      PEEL_MONGO_APP_PASSWORD: ${PEEL_MONGO_APP_PASSWORD:?Set the MongoDB app password}
       MINIO_URL: http://objects:8333
       MINIO_ACCESS_NAME: peel
       MINIO_ACCESS_SECRET: ${PEEL_OBJECT_PASSWORD:?Set the object store password}
