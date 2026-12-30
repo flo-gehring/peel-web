@@ -1,21 +1,17 @@
 <script setup lang="ts">
 import { t } from '@/i18n'
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Printer, Settings } from '@lucide/vue'
 import { useProjectStore } from '@/stores/projects'
 import peelLogo from '@/assets/peel-logo.png'
 import ReceivedInvitations from '@/components/ReceivedInvitations.vue'
+import { useAuthStore } from '@/stores/auth'
 import { useTutorialStore } from '@/stores/tutorial'
 
+const auth = useAuthStore()
 const tutorial = useTutorialStore()
 const guided = ref(false)
-function resumeTutorial() {
-  const projectId = tutorial.progress?.project
-  if (!projectId) return
-  tutorial.resume()
-  void router.push({ name: 'project', params: { projectId } })
-}
 function startTutorial() {
   guided.value = true
   newProjectName.value = t('tutorialTitle')
@@ -32,7 +28,16 @@ const isLoading = ref(true)
 const showCreate = ref(false)
 const loadError = ref<string | null>(null)
 const createError = ref<string | null>(null)
+const tutorialLoadStatus = ref<'loading' | 'ready' | 'failed'>('loading')
+let tutorialRequest = 0
 const projectFilter = ref('active')
+const tutorialProject = computed(() => {
+  if (isLoading.value || loadError.value || tutorial.state?.status !== 'IN_PROGRESS') return
+  return projectStore.projects.find(
+    (project) =>
+      project.projectIdApi?.id === tutorial.state?.projectId && project.state === 'ACTIVE',
+  )
+})
 const visibleProjects = computed(() =>
   projectStore.projects.filter((project) =>
     projectFilter.value === 'archived'
@@ -51,6 +56,21 @@ async function loadProjects(): Promise<void> {
   } finally {
     isLoading.value = false
   }
+}
+async function loadTutorial(): Promise<void> {
+  const request = ++tutorialRequest
+  tutorialLoadStatus.value = 'loading'
+  try {
+    await tutorial.load()
+    if (request === tutorialRequest) tutorialLoadStatus.value = 'ready'
+  } catch {
+    if (request === tutorialRequest) tutorialLoadStatus.value = 'failed'
+  }
+}
+function continueTutorial(projectId: string | undefined) {
+  if (!projectId) return
+  tutorial.resume()
+  void router.push({ name: 'project', params: { projectId } })
 }
 async function openCreate(): Promise<void> {
   showCreate.value = true
@@ -72,10 +92,20 @@ async function createProject(): Promise<void> {
   isCreating.value = true
   createError.value = null
   try {
+    if (guided.value) {
+      const state = await tutorial.start(name)
+      if (state.status === 'IN_PROGRESS' && state.projectId) {
+        tutorial.resume()
+        await router.push({ name: 'project', params: { projectId: state.projectId } })
+      }
+      showCreate.value = false
+      guided.value = false
+      newProjectName.value = ''
+      return
+    }
     const project = await projectStore.createProject(name)
     const id = project.projectIdApi?.id
     if (!id) throw new Error(t('missingProjectId'))
-    if (guided.value) tutorial.begin(id)
     await router.push({ name: 'project', params: { projectId: id } })
   } catch {
     createError.value = t('theProjectCouldNotBeCreatedPleaseTryAgain')
@@ -84,6 +114,13 @@ async function createProject(): Promise<void> {
   }
 }
 onMounted(loadProjects)
+watch(
+  () => auth.userId,
+  (userId) => {
+    if (userId) void loadTutorial()
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -112,27 +149,32 @@ onMounted(loadProjects)
         </button>
       </div>
       <ReceivedInvitations />
-      <section v-if="!showCreate" class="tutorial-entry">
+      <section
+        v-if="
+          !showCreate &&
+          tutorialLoadStatus === 'ready' &&
+          (tutorial.state?.status === 'NOT_STARTED' || tutorialProject)
+        "
+        class="tutorial-entry"
+      >
         <strong>{{ t('tutorialTitle') }}</strong>
-        <span>{{ t('tutorialIntro') }}</span>
         <button
-          v-if="
-            tutorial.progress &&
-            !tutorial.progress.finished &&
-            projectStore.projects.some(
-              (p) => p.projectIdApi?.id === tutorial.progress?.project && p.state === 'ACTIVE',
-            )
-          "
+          v-if="tutorialProject"
           class="primary-button"
-          @click="resumeTutorial"
+          @click="continueTutorial(tutorialProject.projectIdApi?.id)"
         >
-          {{ t('tutorialResume') }}
+          {{ t('tutorialContinue', { name: tutorialProject.name }) }}
         </button>
-        <button class="primary-button" @click="startTutorial">
-          {{ t(tutorial.progress ? 'tutorialRepeat' : 'tutorialStart') }}
-        </button>
+        <template v-else>
+          <span>{{ t('tutorialIntro') }}</span>
+          <button class="primary-button" @click="startTutorial">{{ t('tutorialStart') }}</button>
+        </template>
       </section>
-      <p v-else-if="guided">{{ t('tutorialCreate') }}</p>
+      <div v-if="auth.userId && tutorialLoadStatus === 'failed'" class="tutorial-entry">
+        <span role="alert">{{ t('tutorialStatusUnavailable') }}</span>
+        <button class="quiet-button" @click="loadTutorial">{{ t('tryAgain') }}</button>
+      </div>
+      <p v-if="showCreate && guided">{{ t('tutorialCreate') }}</p>
       <div class="project-collection" :aria-busy="isLoading">
         <label class="project-filter"
           >{{ t('show')
@@ -252,6 +294,10 @@ onMounted(loadProjects)
 .tutorial-entry span {
   flex: 1 1 240px;
   color: var(--peel-muted);
+}
+.tutorial-entry .primary-button {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .project-filter {
   display: flex;

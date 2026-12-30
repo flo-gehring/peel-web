@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
@@ -11,13 +11,18 @@ import { useRunBindingsStore } from '@/stores/runBindings'
 import { useRunOutputStore } from '@/stores/runOutput'
 import TutorialPanel from './TutorialPanel.vue'
 import { t } from '@/i18n'
+import { api } from '@/adapter/client'
 
-beforeEach(() => {
+beforeEach(async () => {
   localStorage.clear()
   setActivePinia(createPinia())
   useAuthStore().userId = 'alice'
-  useTutorialStore().begin('project')
+  vi.spyOn(api, 'GET').mockResolvedValue({
+    data: { status: 'IN_PROGRESS', projectId: 'project' },
+  } as never)
+  await useTutorialStore().load()
 })
+afterEach(() => vi.restoreAllMocks())
 
 it('marks the current step as the script, expected inputs and bindings are saved', async () => {
   const wrapper = mount(TutorialPanel, { props: { projectId: 'project' } })
@@ -42,7 +47,7 @@ it('marks the current step as the script, expected inputs and bindings are saved
   wrapper.unmount()
 })
 
-it('persists pause per account and starts over without carrying completion across projects', async () => {
+it('restores the local pause for the account and project returned by the server', async () => {
   const store = useTutorialStore()
   store.progress!.paused = true
   store.progress!.answered = true
@@ -52,8 +57,13 @@ it('persists pause per account and starts over without carrying completion acros
   useAuthStore().userId = 'bob'
   expect(store.progress).toBeUndefined()
   useAuthStore().userId = 'alice'
+  await store.load()
   expect(store.progress?.paused).toBe(true)
-  store.begin('new')
+  useAuthStore().userId = 'bob'
+  vi.mocked(api.GET).mockResolvedValueOnce({
+    data: { status: 'IN_PROGRESS', projectId: 'new' },
+  } as never)
+  await store.load()
   expect(store.progress?.answered).toBe(false)
 })
 
@@ -178,25 +188,45 @@ it('requires both runs and matching previews, then invalidates changed versions'
   expect(wrapper.text()).toContain(t('tutorialCompare'))
   store.progress!.runs.push(3)
   await nextTick()
-  await wrapper
-    .findAll('button')
-    .find((button) => button.text() === t('tutorialFormula'))!
-    .trigger('click')
-  expect(wrapper.get('a').attributes('download')).toBeDefined()
   files.loaded.s = { ...files.loaded.s, version: 2 }
   await nextTick()
   expect(store.progress?.previews).toEqual([])
   expect(store.progress?.answered).toBe(false)
-  Object.assign(store.progress!, { runs: [5, 3], previews: [5, 3], answered: true })
+  Object.assign(store.progress!, { runs: [5, 3], previews: [5, 3] })
   await nextTick()
+  const completed = { status: 'COMPLETED', projectId: 'project' }
+  const save = vi
+    .spyOn(api, 'PUT')
+    .mockRejectedValueOnce(new Error('Offline'))
+    .mockResolvedValueOnce({ data: completed } as never)
+  await wrapper
+    .findAll('button')
+    .find((button) => button.text() === t('tutorialResult'))!
+    .trigger('click')
+  expect(save).not.toHaveBeenCalled()
+  await wrapper
+    .findAll('button')
+    .find((button) => button.text() === t('tutorialFormula'))!
+    .trigger('click')
+  await flushPromises()
+  expect(save).toHaveBeenCalledTimes(1)
+  expect(wrapper.get('[role="alert"]').text()).toBe(t('tutorialCompleteFailed'))
+  expect(store.state?.status).toBe('IN_PROGRESS')
   await wrapper.get('button.finish').trigger('click')
-  expect(wrapper.find('.guide').exists()).toBe(false)
+  await flushPromises()
+  expect(save).toHaveBeenLastCalledWith('/api/me/tutorial/{projectId}/complete', {
+    params: { path: { projectId: 'project' } },
+  })
+  expect(wrapper.find('button.finish').exists()).toBe(false)
+  expect(wrapper.get('[role="status"]').text()).toContain(t('tutorialCongratulations'))
+  expect(wrapper.get('a').attributes('download')).toBeDefined()
   wrapper.unmount()
   setActivePinia(createPinia())
   useAuthStore().userId = 'alice'
+  vi.mocked(api.GET).mockResolvedValueOnce({ data: completed } as never)
   const reopened = mount(TutorialPanel, { props: { projectId: 'project' } })
-  expect(useTutorialStore().progress?.finished).toBe(true)
+  await flushPromises()
+  expect(useTutorialStore().state?.status).toBe('COMPLETED')
   expect(reopened.find('.guide').exists()).toBe(false)
   reopened.unmount()
-  vi.restoreAllMocks()
 })
