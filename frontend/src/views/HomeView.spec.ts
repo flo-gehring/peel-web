@@ -53,26 +53,6 @@ afterEach(() => {
 })
 
 describe('Project start page', () => {
-  it('opens the existing creation form from integrations and returns with the new project ID', async () => {
-    const router = await openHome('/?create=api-token')
-    expect(document.activeElement).toBe(wrapper.get('input').element)
-    client.POST.mockResolvedValue({
-      data: { name: 'Labels', projectIdApi: { id: 'labels' } },
-    } as never)
-    await wrapper.get('input').setValue('Labels')
-    await wrapper.get('form').trigger('submit')
-    await flushPromises()
-    expect(router.currentRoute.value.fullPath).toBe('/integrations?project=labels')
-  })
-
-  it('returns to integrations without creating a project on cancellation', async () => {
-    const router = await openHome('/?create=api-token')
-    await wrapper.get('input').trigger('keydown', { key: 'Escape' })
-    await flushPromises()
-    expect(router.currentRoute.value.fullPath).toBe('/integrations')
-    expect(client.POST).not.toHaveBeenCalled()
-  })
-
   it('only starts the tutorial after successfully creating the practice project', async () => {
     const tutorial = useTutorialStore()
     const router = await openHome()
@@ -170,5 +150,25 @@ describe('Project start page', () => {
     expect(wrapper.get<HTMLInputElement>('input').element.value).toBe('Labels')
     expect(wrapper.get('.project-row').text()).toContain('Invoices')
     expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeUndefined()
+  })
+
+  it('opens the existing creation form from integrations and returns with the new project ID', async () => {
+    const router = await openHome('/?create=api-token')
+    expect(document.activeElement).toBe(wrapper.get('input').element)
+    client.POST.mockResolvedValue({
+      data: { name: 'Labels', projectIdApi: { id: 'labels' } },
+    } as never)
+    await wrapper.get('input').setValue('Labels')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/integrations?project=labels')
+  })
+
+  it('returns to integrations without creating a project on cancellation', async () => {
+    const router = await openHome('/?create=api-token')
+    await wrapper.get('input').trigger('keydown', { key: 'Escape' })
+    await flushPromises()
+    expect(router.currentRoute.value.fullPath).toBe('/integrations')
+    expect(client.POST).not.toHaveBeenCalled()
   })
 })
